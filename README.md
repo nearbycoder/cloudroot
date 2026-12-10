@@ -64,6 +64,9 @@ tools/unity.sh Cloudroot.EditorTools.ProjectSetup.SetupAll
 
 # 3. build (BuildMac / BuildWindows / BuildLinux / BuildAndroid, add -devBuild for a dev build)
 tools/unity.sh Cloudroot.EditorTools.BuildScript.BuildMac
+
+# or: build all four platforms and package the release zips + APK into Builds/release/
+tools/release.sh 1.0.0              # add --publish to also create the GitHub release v1.0.0
 ```
 
 Or open `game/` in the Unity Hub and press Play in `Assets/Scenes/Main.unity`.

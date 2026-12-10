@@ -1,0 +1,52 @@
+**Cloudroot** is a cozy gather–craft–expand game about raising a sky archipelago out of the clouds.
+
+You are **Sprig**, a tiny sprout-spirit who wakes on the last floating island above an endless sea of
+clouds. Chop trees, crack rocks and crystals, fire up a Kiln, press **Glims** at the Mint, and spend
+them to call new islands up out of the clouds. Each island has its own biome and resources: reach all
+five biomes, fill out the skill tree and build the **Skyheart Beacon** to relight the sky.
+
+The sprites are cut-paper art built in Blender. All sound effects, ambience and music were made with
+ElevenLabs. The game is free and open source under the MIT license:
+[source on GitHub](https://github.com/nearbycoder/cloudroot).
+
+## Downloads
+
+| Platform | File | Requires |
+|---|---|---|
+| macOS (Apple Silicon and Intel) | `…-mac.zip` | macOS 12 or later |
+| Windows | `…-windows.zip` | 64-bit Windows 10 or 11 |
+| Linux | `…-linux.zip` | 64-bit x86 desktop Linux |
+| Android | `…-android.apk` | Android 8.0 or later, 64-bit ARM |
+
+`…-SHA256SUMS.txt` lists each file's SHA-256 checksum.
+
+## Installing
+
+These builds are **not signed or notarized**, so each OS warns you the first time you run them.
+
+- **macOS**: unzip, then move `Cloudroot.app` to Applications if you like. The first time, right-click
+  (or Control-click) the app → **Open** → **Open**. On macOS 15 or later, if there's no Open button,
+  go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+- **Windows**: unzip the whole folder and keep `Cloudroot_Data` next to `Cloudroot.exe`. Run
+  `Cloudroot.exe`. If SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
+- **Linux**: unzip, then run `./Cloudroot.x86_64` from the folder. If your unzip tool dropped the
+  executable bit, run `chmod +x Cloudroot.x86_64` first.
+- **Android**: download the `.apk` on your phone and open it. When asked, allow your browser or file
+  manager to **install unknown apps**, then tap **Install**.
+
+Progress saves automatically every minute and whenever you quit.
+
+## Controls
+
+| | Keyboard / mouse | Gamepad | Touch |
+|---|---|---|---|
+| Move | WASD / arrows | Left stick | Left joystick |
+| Harvest / attack (hold) | Space / left mouse | A / right trigger | Action button |
+| Use structure / talk to wisp | E / right mouse | X | Tap it |
+| Dash | Shift | B | Dash button |
+| Eat | F / Q | Y | Eat button |
+| Build · Skills · Bag · Map | B · K · I · M | — | HUD buttons |
+| Pause | Esc | Start | ⏸ |
+
+Every swing costs a little energy, so eat berries and jam. At night, gloomlings creep out on unlit
+islands, so build lanterns.
