@@ -34,27 +34,31 @@ namespace Cloudroot
             spawnTimer = Random.Range(0.5f, Balance.SpawnInterval);
         }
 
-        // ---------------- 2D visuals ----------------
-        public const float CliffH = 1.5f, CornerRadius = 1.9f;
+        // ---------------- 2D visuals (cut paper) ----------------
+        public const float CliffH = 1.2f, KeelH = 1.6f, Chamfer = 1.8f;
+        public const float CornerRadius = Chamfer;   // used by decoration placement
         static Mesh mesh;
         static readonly Dictionary<Biome, Material> mats = new Dictionary<Biome, Material>();
+        static Material shadowMat;
         Material ghostMat;
         Transform decoRoot;
 
         static Color Hx(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
 
-        /// <summary>Ground palette per biome: grassA, grassB, grassDark, lip, path, pathB, soilA, soilB.</summary>
+        /// <summary>Paper palette per biome: top, scraps, hem, path, pebble, cliff band, cliff base, keel outer, keel inner, accent.</summary>
         static string[] Pal(Biome b)
         {
             switch (b)
             {
-                case Biome.Frost: return new[] { "#F3F7FF", "#E4ECF8", "#C3D4EC", "#FFFFFF", "#B9CBE0", "#ADC0D8", "#9DB3C9", "#6C83A0" };
-                case Biome.Dunes: return new[] { "#F2D28B", "#ECC77E", "#D9AE62", "#F9E3AA", "#E3B46A", "#DAA860", "#E0A458", "#B5733A" };
-                case Biome.Mire: return new[] { "#5E9E7E", "#579575", "#457C63", "#74B392", "#8C7B8F", "#827188", "#4B3B5C", "#33283F" };
-                case Biome.Ember: return new[] { "#5E5663", "#665E6C", "#48414D", "#776E7C", "#8A7E82", "#7F7377", "#3A3540", "#25212A" };
-                default: return new[] { "#7BC74D", "#72BE46", "#58A63B", "#96D865", "#E2C391", "#D8B784", "#9B6B43", "#6B472C" };
+                case Biome.Frost: return new[] { "#EEF6FB", "#D6E8F4", "#BFD8EA", "#C9DCEC", "#A9C3DA", "#8DB4D6", "#6189B5", "#3F4F86", "#2D3866", "#9FE8FF" };
+                case Biome.Dunes: return new[] { "#F2C879", "#F8DA98", "#D9A24F", "#E08A5C", "#C26D45", "#E57C4E", "#B5533A", "#7A3B5E", "#58294A", "#FFD447" };
+                case Biome.Mire: return new[] { "#4F8F6C", "#6BAA72", "#3A6E55", "#9C82AE", "#7C6394", "#8B6A9C", "#64487A", "#3B2A50", "#29203B", "#7BF2D9" };
+                case Biome.Ember: return new[] { "#57505E", "#6A6170", "#3B3542", "#8C6B5C", "#6E5246", "#B8452F", "#7A2C27", "#2E2633", "#1E1924", "#FF8A3D" };
+                default: return new[] { "#47A85A", "#68BE5C", "#2F8A4C", "#E2A967", "#C98A4E", "#D2693C", "#A84C34", "#5E3A5A", "#43294A", "#FFD447" };
             }
         }
+
+        static float BiomeIndex(Biome b) => b == Biome.Frost ? 1 : b == Biome.Dunes ? 2 : b == Biome.Mire ? 3 : b == Biome.Ember ? 4 : 0;
 
         public static Material GroundMaterial(Biome b)
         {
@@ -62,53 +66,56 @@ namespace Cloudroot
             var baseMat = Art.Lib.ground;
             m = baseMat != null ? new Material(baseMat) : new Material(Shader.Find("Cloudroot/Ground2D"));
             var p = Pal(b);
-            m.SetColor("_GrassA", Hx(p[0])); m.SetColor("_GrassB", Hx(p[1])); m.SetColor("_GrassDark", Hx(p[2]));
-            m.SetColor("_Lip", Hx(p[3])); m.SetColor("_Path", Hx(p[4])); m.SetColor("_PathB", Hx(p[5]));
-            m.SetColor("_SoilA", Hx(p[6])); m.SetColor("_SoilB", Hx(p[7]));
-            m.SetColor("_Outline", Hx("#2E2340"));
-            m.SetFloat("_Half", Db.IslandTiles * 0.5f); m.SetFloat("_Radius", CornerRadius); m.SetFloat("_CliffH", CliffH);
-            m.SetFloat("_Speckle", b == Biome.Frost ? 0.03f : 0.07f);
+            string[] ids = { "_Top", "_Patch", "_Hem", "_Path", "_Pebble", "_CliffA", "_CliffB", "_Keel1", "_Keel2", "_Accent" };
+            for (int i = 0; i < ids.Length; i++) m.SetColor(ids[i], Hx(p[i]));
+            m.SetFloat("_Half", Db.IslandTiles * 0.5f); m.SetFloat("_Chamfer", Chamfer);
+            m.SetFloat("_CliffH", CliffH); m.SetFloat("_KeelH", KeelH); m.SetFloat("_Biome", BiomeIndex(b));
             m.name = "Ground " + b;
             mats[b] = m;
             return m;
         }
 
-        /// <summary>Rounded-rect slab: flat top (fan) + vertical cliff walls with smooth horizontal normals.</summary>
+        static Material ShadowMaterial()
+        {
+            if (shadowMat != null) return shadowMat;
+            var baseMat = Art.Lib.islandShadow;
+            shadowMat = baseMat != null ? new Material(baseMat) : new Material(Shader.Find("Cloudroot/IslandShadow"));
+            shadowMat.SetFloat("_Half", Db.IslandTiles * 0.5f); shadowMat.SetFloat("_Chamfer", Chamfer);
+            shadowMat.SetFloat("_CliffH", CliffH); shadowMat.SetFloat("_KeelH", KeelH);
+            shadowMat.SetColor("_Color", new Color(0.23f, 0.21f, 0.38f, 0.3f));
+            return shadowMat;
+        }
+
+        /// <summary>Octagonal paper slab: flat top (fan) + faceted walls deep enough for cliff and keel (the shader cuts the keel shape).</summary>
         public static Mesh SlabMesh
         {
             get
             {
                 if (mesh != null) return mesh;
-                float h = Db.IslandTiles * 0.5f, r = CornerRadius;
-                const int seg = 14;
-                var ring = new List<Vector3>(); var nrm = new List<Vector3>();
-                Vector2[] centers = { new Vector2(h - r, h - r), new Vector2(-(h - r), h - r), new Vector2(-(h - r), -(h - r)), new Vector2(h - r, -(h - r)) };
-                for (int c = 0; c < 4; c++)
-                    for (int i = 0; i <= seg; i++)
-                    {
-                        float a = (c * 90f + i * 90f / seg) * Mathf.Deg2Rad;
-                        var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                        ring.Add(new Vector3(centers[c].x + d.x * r, 0, centers[c].y + d.y * r));
-                        nrm.Add(new Vector3(d.x, 0, d.y));
-                    }
+                float h = Db.IslandTiles * 0.5f, c = Chamfer;
+                var ring = new List<Vector3>
+                {
+                    new Vector3(h, 0, h - c), new Vector3(h - c, 0, h), new Vector3(-(h - c), 0, h), new Vector3(-h, 0, h - c),
+                    new Vector3(-h, 0, -(h - c)), new Vector3(-(h - c), 0, -h), new Vector3(h - c, 0, -h), new Vector3(h, 0, -(h - c)),
+                };
                 var v = new List<Vector3>(); var n = new List<Vector3>(); var tris = new List<int>();
                 // top
                 v.Add(Vector3.zero); n.Add(Vector3.up);
                 foreach (var p in ring) { v.Add(p); n.Add(Vector3.up); }
                 int cnt = ring.Count;
                 for (int i = 0; i < cnt; i++) { tris.Add(0); tris.Add(1 + (i + 1) % cnt); tris.Add(1 + i); }
-                // walls (outward normals, wound to face out)
-                int b0 = v.Count;
+                // walls: one flat quad per edge, outward normal
+                float depth = CliffH + KeelH + 0.1f;
                 for (int i = 0; i < cnt; i++)
                 {
-                    v.Add(ring[i]); n.Add(nrm[i]);
-                    v.Add(ring[i] + Vector3.down * CliffH); n.Add(nrm[i]);
-                }
-                for (int i = 0; i < cnt; i++)
-                {
-                    int a0 = b0 + i * 2, a1 = b0 + ((i + 1) % cnt) * 2;
-                    tris.Add(a0); tris.Add(a1); tris.Add(a1 + 1);
-                    tris.Add(a0); tris.Add(a1 + 1); tris.Add(a0 + 1);
+                    Vector3 a = ring[i], b = ring[(i + 1) % cnt];
+                    Vector3 e = b - a;
+                    Vector3 nrm = new Vector3(e.z, 0, -e.x).normalized;
+                    int b0 = v.Count;
+                    v.Add(a); v.Add(b); v.Add(b + Vector3.down * depth); v.Add(a + Vector3.down * depth);
+                    for (int k = 0; k < 4; k++) n.Add(nrm);
+                    tris.Add(b0); tris.Add(b0 + 1); tris.Add(b0 + 2);
+                    tris.Add(b0); tris.Add(b0 + 2); tris.Add(b0 + 3);
                 }
                 mesh = new Mesh { name = "IslandSlab" };
                 mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetTriangles(tris, 0);
@@ -134,6 +141,9 @@ namespace Cloudroot
             if (visual != null) return;
             visual = Slab(transform, GroundMaterial(biome), "Ground");
             visual.transform.localPosition = Vector3.zero;
+            // the island's soft drop shadow on the sky sheet far below (down-right)
+            var sh = Slab(visual.transform, ShadowMaterial(), "DropShadow");
+            sh.transform.localPosition = new Vector3(0.45f, -0.75f, 0f);
         }
 
         public void ShowGhost(bool on)
@@ -142,7 +152,7 @@ namespace Cloudroot
             {
                 var gm = Art.Lib.ghostIsland;
                 ghostMat = gm != null ? new Material(gm) : new Material(Shader.Find("Cloudroot/GhostIsland"));
-                ghostMat.SetFloat("_Half", Db.IslandTiles * 0.5f); ghostMat.SetFloat("_Radius", CornerRadius); ghostMat.SetFloat("_CliffH", CliffH);
+                ghostMat.SetFloat("_Half", Db.IslandTiles * 0.5f); ghostMat.SetFloat("_Chamfer", Chamfer); ghostMat.SetFloat("_CliffH", CliffH);
                 ghost = Slab(transform, ghostMat, "Ghost");
                 ghost.transform.localScale = new Vector3(0.9f, 1f, 0.9f);
             }
@@ -201,9 +211,11 @@ namespace Cloudroot
             {
                 float k = Mathf.Clamp01(t / dur);
                 float e = Ease.OutBack(k, 1.3f);
-                v.localPosition = new Vector3(0, Mathf.LerpUnclamped(-12f, 0f, e), 0);
-                float s = Mathf.LerpUnclamped(0.82f, 1f, e);
-                v.localScale = new Vector3(s, 1f, s);
+                v.localPosition = new Vector3(0, Mathf.LerpUnclamped(-9f, 0f, e), 0);
+                // pop-up book: the sheet rises while unfolding from a thin strip (depth) to its full size
+                float s = Mathf.LerpUnclamped(0.86f, 1f, e);
+                float fold = Ease.OutBack(Mathf.Clamp01((t - 0.15f) / (dur - 0.15f)), 1.7f);
+                v.localScale = new Vector3(s, 1f, Mathf.Max(0.04f, Mathf.LerpUnclamped(0.04f, 1f, fold)));
                 if (Random.value < 0.4f) Fx.CloudBurst(Center + new Vector3(Random.Range(-6f, 6f), v.localPosition.y - 1.2f, Random.Range(-6.5f, -4.5f)), 2, 3f);
                 Fx.Shake(0.05f * (1 - k));
                 yield return null;
@@ -269,40 +281,26 @@ namespace Cloudroot
                 sr.sortingOrder = Depth.Of(transform.position.z + p.z, -1);
                 decos.Add(sr.gameObject);
             }
-            // soft clouds hugging the bottom of the cliff
+            // a few paper cloud puffs tucked against the keel's sides
             puffs.Clear();
             if (Art.HasSprite("cloud_puff"))
             {
-                int np = 6;
+                float h = Db.IslandTiles * 0.5f;
+                int np = 2 + rng.Next(2);
                 for (int i = 0; i < np; i++)
                 {
                     var sr = Art.MakeSprite("cloud_puff", decoRoot);
-                    float x = -5.6f + 11.2f * (i + 0.5f) / np + (float)(rng.NextDouble() - 0.5) * 1.2f;
-                    float ax = Mathf.Abs(x) - (Db.IslandTiles * 0.5f - CornerRadius);
-                    float edge = ax > 0 ? CornerRadius - Mathf.Sqrt(Mathf.Max(0f, CornerRadius * CornerRadius - ax * ax)) : 0f;
-                    float y = -CliffH - 0.05f + edge * 0.35f + (float)(rng.NextDouble() - 0.5) * 0.4f;
-                    sr.transform.localPosition = new Vector3(x, y, -Db.IslandTiles * 0.5f + edge - 0.05f);
-                    float s = 1.1f + (float)rng.NextDouble() * 0.9f;
-                    sr.transform.localScale = new Vector3(rng.NextDouble() < 0.5 ? -s : s, s * (0.75f + (float)rng.NextDouble() * 0.2f), 1f);
-                    sr.color = new Color(1, 1, 1, 0.8f + (float)rng.NextDouble() * 0.2f);
+                    float side = i % 2 == 0 ? -1f : 1f;
+                    float x = side * (3.6f + (float)rng.NextDouble() * 1.9f);
+                    float wallZ = -h + Mathf.Max(0f, Mathf.Abs(x) - (h - Chamfer));
+                    float y = -CliffH - 0.15f - (float)rng.NextDouble() * 0.5f;
+                    sr.transform.localPosition = new Vector3(x, y, wallZ - 0.05f);
+                    float s = 1.0f + (float)rng.NextDouble() * 0.7f;
+                    sr.transform.localScale = new Vector3(rng.NextDouble() < 0.5 ? -s : s, s, 1f);
                     sr.sortingOrder = Depth.Roots + 60 + (int)(s * 10);
                     puffs.Add(sr.transform);
                     decos.Add(sr.gameObject);
                 }
-            }
-            // dangling roots under the south cliff
-            int roots = 4 + rng.Next(3);
-            for (int i = 0; i < roots; i++)
-            {
-                string rn = "roots_" + (char)('a' + rng.Next(3));
-                if (!Art.HasSprite(rn)) break;
-                var sr = Art.MakeSprite(rn, decoRoot);
-                float x = -3.3f + 6.6f * (i + (float)rng.NextDouble() * 0.6f) / roots;
-                sr.transform.localPosition = new Vector3(x, -CliffH + 0.3f, -Db.IslandTiles * 0.5f - 0.02f);
-                float s = 0.8f + (float)rng.NextDouble() * 0.5f;
-                sr.transform.localScale = new Vector3(rng.NextDouble() < 0.5 ? -s : s, s, 1f);
-                sr.sortingOrder = Depth.Roots + i;
-                decos.Add(sr.gameObject);
             }
         }
 

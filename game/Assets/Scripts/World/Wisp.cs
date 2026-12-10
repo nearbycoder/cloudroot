@@ -40,7 +40,7 @@ namespace Cloudroot
             if (p != null && model)
             {
                 float dx = p.transform.position.x - Pos.x;
-                float s = Mathf.Abs(model.localScale.x);
+                float s = Mathf.Abs(model.localScale.y);   // y is never flipped, so it holds the true size
                 if (Mathf.Abs(dx) > 0.3f) model.localScale = new Vector3(Mathf.MoveTowards(model.localScale.x, Mathf.Sign(dx) * s, Time.deltaTime * 8f), model.localScale.y, 1f);
                 model.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.3f) * 4f);
             }

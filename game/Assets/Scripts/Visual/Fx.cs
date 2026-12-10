@@ -75,7 +75,7 @@ namespace Cloudroot
             var puffMat = Tex(pm, "fx_puff", dot);
             var starMat = Tex(pa, "fx_star", dot);
             var glowMat = Tex(pa, "__none__", dot);
-            var cloudMat = Tex(pm, "cloud_puff", dot);
+            var cloudMat = Tex(pm, "fx_puff", dot);   // round scalloped paper puff (cloud_puff is a flat-bottomed strip)
             cloudMat.SetFloat("_Lit", 0.6f);
             chips = Make("Chips", chipMat, 2.4f, false, 0.6f);
             leaves = Make("Leaves", Tex(pm, "fx_leaf", dot), 0.5f, false, 2.2f, 300);
@@ -156,7 +156,7 @@ namespace Cloudroot
             for (int i = 0; i < n; i++)
             {
                 var off = Random.insideUnitSphere * size * 0.5f; off.y *= 0.4f;
-                Emit(I.clouds, pos + off, new Vector3(off.x, Mathf.Abs(off.y) + 0.5f, off.z) * 0.6f, new Color(1, 1, 1, 0.95f), Random.Range(size * 0.3f, size * 0.5f), Random.Range(1.0f, 1.8f), 20f);
+                Emit(I.clouds, pos + off, new Vector3(off.x, Mathf.Abs(off.y) + 0.5f, off.z) * 0.6f, new Color(1, 1, 1, 0.95f), Random.Range(size * 0.3f, size * 0.5f), Random.Range(1.0f, 1.8f), 6f);
             }
         }
 
@@ -170,7 +170,7 @@ namespace Cloudroot
                 // follow the rounded square edge roughly
                 float sq = radius / Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.z));
                 float rr = Mathf.Lerp(radius, sq, 0.6f) * 0.78f;
-                Emit(I.clouds, center + dir * rr + Vector3.down * 0.2f, dir * 1.6f + Vector3.up * 0.4f, new Color(1, 1, 1, 0.9f), Random.Range(0.8f, 1.3f), Random.Range(0.8f, 1.2f), 30f);
+                Emit(I.clouds, center + dir * rr + Vector3.down * 0.2f, dir * 1.6f + Vector3.up * 0.4f, new Color(1, 1, 1, 0.9f), Random.Range(0.8f, 1.3f), Random.Range(0.8f, 1.2f), 8f);
             }
         }
 

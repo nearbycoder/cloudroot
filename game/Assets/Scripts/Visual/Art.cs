@@ -125,7 +125,7 @@ namespace Cloudroot
             }
         }
 
-        public static readonly Color ShadowColor = new Color(0.18f, 0.12f, 0.3f, 0.24f);
+        public static readonly Color ShadowColor = new Color(0.23f, 0.21f, 0.38f, 0.13f);   // paper shadow (#3A3560); sprites bake their own cast shadow
 
         /// <summary>Blob shadow under an object. width/depth in world units.</summary>
         public static SpriteRenderer Shadow(Transform parent, float width, float depth = -1f)
@@ -133,7 +133,7 @@ namespace Cloudroot
             var sr = MakeFlat(Ellipse, parent, SpriteMat, Depth.Shadow);
             sr.name = "Shadow";
             sr.color = ShadowColor;
-            sr.transform.localPosition = new Vector3(0, 0.01f, 0.02f);
+            sr.transform.localPosition = new Vector3(0.06f, 0.01f, -0.02f);   // light from the upper left
             sr.transform.localScale = new Vector3(width, depth > 0 ? depth : width * 0.42f, 1f);
             return sr;
         }

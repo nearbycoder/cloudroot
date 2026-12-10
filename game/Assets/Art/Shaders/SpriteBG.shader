@@ -1,7 +1,7 @@
 Shader "Cloudroot/SpriteBG"
 {
     // Background cloud sprites drawn under the islands (before opaque geometry).
-    // Tinted by the time-of-day cloud colours.
+    // Paper cloud strips, tinted by the time-of-day cloud colour.
     Properties
     {
         [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
@@ -18,7 +18,9 @@ Shader "Cloudroot/SpriteBG"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Paper.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            float4 _MainTex_TexelSize;
             float4 _CR_CloudLit, _CR_CloudShade;
             struct A { float4 pos : POSITION; float4 col : COLOR; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; half4 col : COLOR; float2 uv : TEXCOORD0; };
@@ -29,11 +31,10 @@ Shader "Cloudroot/SpriteBG"
             half4 frag (V i) : SV_Target
             {
                 half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                float3 lit = dot(_CR_CloudLit.rgb, 1) > 0.01 ? _CR_CloudLit.rgb : float3(1,1,1);
-                float3 sh = dot(_CR_CloudShade.rgb, 1) > 0.01 ? _CR_CloudShade.rgb : float3(0.85,0.89,0.98);
-                // white areas take the lit colour, shaded areas lean to the shade colour
-                float l = dot(t.rgb, float3(0.333, 0.333, 0.334));
-                float3 c = lerp(sh * l, lit, smoothstep(0.82, 1.0, l)) * i.col.rgb;
+                float3 lit = dot(_CR_CloudShade.rgb, 1) > 0.01 ? _CR_CloudShade.rgb : float3(1,1,1);   // cloud-sheet tint
+                // paper clouds keep their own white/lilac layers; time of day just tints the sheet
+                float3 c = t.rgb * lit * i.col.rgb;
+                c *= CR_Grain(i.uv * _MainTex_TexelSize.zw / 160.0);
                 half a = t.a * i.col.a;
                 return half4(c * a, a);
             }

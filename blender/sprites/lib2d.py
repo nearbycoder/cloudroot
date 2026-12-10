@@ -1,19 +1,23 @@
-"""lib2d: flat 2D cartoon sprite toolkit for Blender.
+"""lib2d: cut-paper collage sprite toolkit for Blender.
 
-Sprites are built from flat 2D shapes (polygons in the XY plane, painter's order by Z),
-rendered with Cycles as a pure rasteriser: emission-only materials whose emission value is
-the *sRGB* palette value itself, written to float EXR and read back with OpenImageIO. That
-way every colour comes out as the exact hex and anti-aliased edges / translucent layers blend
-in display (sRGB) space, exactly like a vector illustration tool.
-
-Post-process (numpy, inside Blender): silhouette outline by soft disk dilation of the solid
-alpha, 2x supersample box-downsample, tight trim, colour bleed under transparent pixels,
-straight-alpha 8-bit PNG via OpenImageIO, manifest update.
+Every sprite is a stack of flat paper pieces (polygons in the XY plane, painter's order).
+Pipeline per sprite:
+  1. The builder fn(d) pastes pieces with d.add(shape, colour, lift=...). Shapes are scissor-cut:
+     straight snips with slightly irregular, faceted edges (d.cut / d.fac / d.leaf / d.rib ...).
+  2. render_labels() rasterises all pieces in ONE Cycles pass (emission-only, 1 spp, pixel-centre
+     sampling) at ss x the final resolution; each piece's emission encodes its index, giving an
+     exact integer label map.
+  3. composite() (numpy) turns labels into paper: per-piece tint jitter, layered offset shadows
+     (each piece's lift casts a soft shadow down-right onto the sheets below it), a thin light
+     sliver on every upper-left cut edge, soft light halos for glowing pieces, ss x box
+     downsample for anti-aliasing and an outer soft drop shadow (#3A3560) baked into the canvas.
+     No outlines and no paper grain (the game overlays a world-space grain).
+  4. Tight trim, colour bleed under transparent pixels, straight-alpha 8-bit PNG, manifest.
 
 Coordinate conventions
   * drawing units: world sprites use 1 unit = 1 tile at PPU=160; fixed-canvas sprites (items,
     UI, FX, app icon) use a canvas spanning [-0.5, 0.5]^2, i.e. 1 unit = canvas size.
-  * +Y is up. Light comes from the upper left; shadows fall on the lower right.
+  * +Y is up. Light comes from the upper left; shadows fall to the lower right.
 """
 import bpy
 import math
@@ -34,7 +38,7 @@ BLENDER_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(BLENDER_DIR)
 if BLENDER_DIR not in sys.path:
     sys.path.insert(0, BLENDER_DIR)
-from palette import PALETTE  # noqa: E402  (colour source of truth)
+from palette import PALETTE, PAPER  # noqa: E402  (colour source of truth)
 
 OUT_DIR = os.path.join(ROOT, "game", "Assets", "Resources", "Sprites")
 MANIFEST = os.path.join(ROOT, "game", "Assets", "Art", "sprite_manifest.json")
@@ -70,6 +74,8 @@ def _hex(c):
         return "#%02X%02X%02X" % tuple(int(round(max(0, min(1, v)) * 255)) for v in c[:3])
     if c.startswith("#"):
         return c.upper()
+    if c in PAPER:
+        return PAPER[c].upper()
     if c in PALETTE:
         return PALETTE[c][0].upper()
     if c in EXTRA:
@@ -721,34 +727,177 @@ def rng(name, salt=0):
     return random.Random(zlib.crc32(("%s:%d" % (name, salt)).encode()))
 
 
+
+# =====================================================================================
+# cut-paper shape helpers (all return point lists or Shapes in drawing units)
+# =====================================================================================
+def jitter_poly(pts, amp, seed, seg=None, closed=True):
+    """Resample a polygon into straight snips of length ~`seg` and jitter the new vertices
+    perpendicular to the edge by up to `amp` -> hand-cut, slightly faceted scissor edge.
+    Original corners are kept exactly (they are the design)."""
+    r = random.Random(seed)
+    out = []
+    n = len(pts)
+    m = n if closed else n - 1
+    for i in range(m):
+        ax, ay = pts[i]
+        bx, by = pts[(i + 1) % n]
+        Ld = math.hypot(bx - ax, by - ay)
+        k = max(1, int(round(Ld / seg))) if seg else 1
+        nx, ny = (-(by - ay) / Ld, (bx - ax) / Ld) if Ld > 1e-9 else (0.0, 0.0)
+        for j in range(k):
+            t = j / k
+            if j:
+                t += r.uniform(-0.22, 0.22) / k
+            o = 0.0 if j == 0 else r.uniform(-amp, amp)
+            out.append((ax + (bx - ax) * t + nx * o, ay + (by - ay) * t + ny * o))
+    if not closed:
+        out.append(pts[-1])
+    return out
+
+
+def facet_pts(cx, cy, rx, ry, n, seed=0, amp=0.0, rot=0.0):
+    """Low-vertex-count ellipse: scissor-snipped round shape (never a perfect circle)."""
+    r = random.Random(seed)
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * (i + r.uniform(-0.16, 0.16)) / n + math.radians(rot)
+        k = 1 + r.uniform(-amp, amp)
+        pts.append((cx + rx * k * math.cos(a), cy + ry * k * math.sin(a)))
+    return pts
+
+
+def leaf_pts(base, tip, w, bend=0.0, prof=((0.22, 0.78), (0.52, 1.0), (0.8, 0.62))):
+    """Pointed almond leaf base->tip with straight snipped sides. bend > 0 bows it to the left."""
+    bx, by = base
+    tx, ty = tip
+    dx, dy = tx - bx, ty - by
+    Ld = math.hypot(dx, dy)
+    nx, ny = -dy / Ld, dx / Ld
+    left, right = [], []
+    for t, o in prof:
+        bo = bend * Ld * 4 * t * (1 - t)
+        left.append((bx + dx * t + nx * (w * o / 2 + bo), by + dy * t + ny * (w * o / 2 + bo)))
+        right.append((bx + dx * t - nx * (w * o / 2 - bo), by + dy * t - ny * (w * o / 2 - bo)))
+    return [(bx, by)] + right + [(tx, ty)] + left[::-1]
+
+
+def ribbon_pts(path, w0, w1=None, tip=False):
+    """Tapered band along a polyline as ONE polygon (flat ends; tip=True closes the far end to a point)."""
+    w1 = w0 if w1 is None else w1
+    n = len(path)
+    cum = [0.0]
+    for i in range(1, n):
+        cum.append(cum[-1] + math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]))
+    tot = max(cum[-1], 1e-9)
+    L, R = [], []
+    for i in range(n):
+        if i == 0:
+            dx, dy = path[1][0] - path[0][0], path[1][1] - path[0][1]
+        elif i == n - 1:
+            dx, dy = path[-1][0] - path[-2][0], path[-1][1] - path[-2][1]
+        else:
+            dx, dy = path[i + 1][0] - path[i - 1][0], path[i + 1][1] - path[i - 1][1]
+        l = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / l, dx / l
+        r = 0.5 * (w0 + (w1 - w0) * cum[i] / tot)
+        x, y = path[i]
+        if tip and i == n - 1:
+            L.append((x, y))
+            continue
+        L.append((x + nx * r, y + ny * r))
+        R.append((x - nx * r, y - ny * r))
+    return L + R[::-1]
+
+
+def zig_pts(p0, p1, n, depth, seed=0, jit=0.25, start_in=True):
+    """Pinking-shear edge from p0 to p1 with n teeth poking out to the LEFT of the direction."""
+    r = random.Random(seed)
+    (ax, ay), (bx, by) = p0, p1
+    dx, dy = bx - ax, by - ay
+    Ld = math.hypot(dx, dy)
+    nx, ny = -dy / Ld, dx / Ld
+    out = [p0]
+    for i in range(n):
+        t = (i + 0.5 + r.uniform(-jit, jit) * 0.5) / n
+        h = depth * r.uniform(1 - jit, 1 + jit * 0.5)
+        out.append((ax + dx * t + nx * h, ay + dy * t + ny * h))
+        if i < n - 1:
+            t2 = (i + 1) / n
+            out.append((ax + dx * t2, ay + dy * t2))
+    out.append(p1)
+    return out
+
+
+def scallop_pts(x0, x1, y, r, seed=0, ky=0.9, var=(0.6, 1.5), n=6):
+    """Bumpy (scalloped) top edge from x0 to x1 at height y, faceted arcs, left->right.
+    Bump radii are rescaled so the bumps exactly fill [x0, x1]."""
+    rnd = random.Random(seed)
+    rads = []
+    while 2 * sum(rads) < (x1 - x0):
+        rads.append(r * rnd.uniform(*var))
+    k = (x1 - x0) / (2 * sum(rads))
+    rads = [q * k for q in rads]
+    pts = []
+    x = x0
+    for rad in rads:
+        for j in range(n + 1):
+            if pts and j == 0:
+                continue
+            a = math.pi - math.pi * j / n
+            h = rad * ky * math.sin(a) * (rnd.uniform(0.92, 1.05) if 0 < j < n else 1.0)
+            pts.append((x + rad + rad * math.cos(a), y + h))
+        x += 2 * rad
+    return pts
+
+
+def star_pts(cx, cy, ro, ri, n=5, rot=90.0):
+    pts = []
+    for i in range(2 * n):
+        a = math.radians(rot + 180.0 * i / n)
+        rr = ro if i % 2 == 0 else ri
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return pts
+
+
+def tx_pts(pts, dx=0.0, dy=0.0, rot=0.0, sx=1.0, sy=None):
+    sy = sx if sy is None else sy
+    c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    return [(dx + (x * sx) * c - (y * sy) * s, dy + (x * sx) * s + (y * sy) * c) for x, y in pts]
+
+
 # =====================================================================================
 # drawing context
 # =====================================================================================
-LIGHT = (-0.55, 0.835)   # direction toward the light (upper left, mostly from above)
+LIGHT = (-0.55, 0.835)   # direction toward the light (upper left)
+SHADOW = "#3A3560"       # paper drop-shadow colour
+SHDIR = (0.8, 0.6)       # shadows fall right / down (image x right, y down)
 
-
-class Op:
-    __slots__ = ("polys", "color", "alpha", "kind", "vcols")
-
-    def __init__(self, polys, color, alpha, kind, vcols=None):
-        self.polys, self.color, self.alpha, self.kind, self.vcols = polys, color, alpha, kind, vcols
+# piece lifts: how far (final px at PPU 160) a sheet stands above the sheets under it
+FLAT, TINY, DET, MID, OBJ = 0.0, 1.2, 2.5, 4.0, 6.0
 
 
 class Draw:
-    """Collects ops in painter's order. kinds: solid | line | aura | over | bg."""
+    """Collects paper pieces in painter's order (later = on top). Every piece is a flat sheet
+    with a lift (offset shadow it casts on the sheets below), tint jitter and a lit cut edge."""
 
     def __init__(self, spec):
         self.spec = spec
         self.ppu = spec["ppu"]
-        self.ops = []
-        self._m = [(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)]   # affine (a, b, c, d, e, f): x' = a x + b y + c
+        self.ss = spec["ss"]
+        self.lk = spec["lift_k"]
+        self.pieces = []          # (Shape in canvas units, attrs)
+        self.auras = []           # radial glows
+        self._m = [(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)]
         global RES
-        RES = self.ppu * SS
-        self.lw = spec["line_px"] / self.ppu         # inner line width (canvas units)
+        RES = self.ppu * self.ss
         self.name = spec["name"]
-        self.rng = rng(self.name)
+        key = spec["group"] or self.name
+        self.rng = rng(key)
+        self._sbase = zlib.crc32(key.encode()) & 0xFFFF
+        self._k = 0
 
-    # -- units / transforms --
+    # -- units / transforms --------------------------------------------------------
     @property
     def s(self):
         a, b, c, dd, e, f = self._m[-1]
@@ -758,6 +907,10 @@ class Draw:
         """n final pixels in local units."""
         return n / self.ppu / self.s
 
+    def seed(self):
+        self._k += 1
+        return self._sbase * 1000 + self._k
+
     @contextmanager
     def at(self, dx=0.0, dy=0.0, s=1.0, flip=False, rot=0.0, sy=None):
         """Local frame: translate(dx,dy) . rotate(rot deg) . scale(s, sy) . flipX."""
@@ -765,18 +918,17 @@ class Draw:
         cr, sr = math.cos(math.radians(rot)), math.sin(math.radians(rot))
         sx_ = -s if flip else s
         sy_ = s if sy is None else sy
-        # local matrix L = [[cr*sx, -sr*sy, dx], [sr*sx, cr*sy, dy]]
         la, lb, lc = cr * sx_, -sr * sy_, dx
         ld, le, lf = sr * sx_, cr * sy_, dy
         self._m.append((a * la + b * ld, a * lb + b * le, a * lc + b * lf + c,
                         dd * la + e * ld, dd * lb + e * le, dd * lc + e * lf + f))
         global RES
-        RES = self.ppu * SS * self.s
+        RES = self.ppu * self.ss * self.s
         try:
             yield self
         finally:
             self._m.pop()
-            RES = self.ppu * SS * self.s
+            RES = self.ppu * self.ss * self.s
 
     def _txp(self, pts):
         a, b, c, dd, e, f = self._m[-1]
@@ -787,120 +939,78 @@ class Draw:
             return shape
         return Shape([self._txp(p) for p in shape.polys])
 
-    # -- basic ops --
-    def _push(self, shape_c, c, a, kind, vcols=None):
-        if shape_c.empty():
-            return
-        self.ops.append(Op(shape_c.polys, None if c is None else _hex(c), a, kind, vcols))
-
-    def _bandc(self, sc, w, c, kind):
-        global RES
-        old = RES
-        RES = self.ppu * SS
-        polys = []
-        for p in sc.polys:
-            polys.extend(stroke(p, 2 * w, closed=True).polys)
-        RES = old
-        self._push(Shape(polys), c, 1.0, kind)
-
-    def band(self, shape, w=None, c=OUTLINE, kind="line"):
-        """Outline band around shape (drawn below it). w in canvas units."""
-        self._bandc(self._tx(shape), self.lw if w is None else w, c, kind)
-
-    def _lw(self, line):
-        return self.lw * (line if (isinstance(line, (int, float)) and line is not True) else 1.0)
-
-    def fill(self, shape, c, a=1.0, line=None, lc=OUTLINE, kind="solid"):
-        sc = self._tx(shape)
-        if line:
-            self._bandc(sc, self._lw(line), lc, kind="line")
-        self._push(sc, c, a, kind)
-
-    def tone(self, shape, c, sh=None, hl=None, line=None, lc=OUTLINE, shc=None, hlc=None,
-             kind="solid", ldir=None):
-        """Three-tone flat shading: shadow rim lower-right, highlight rim upper-left.
-        sh / hl are rim thicknesses in local units; the light direction is in canvas space."""
-        x0, y0, x1, y1 = shape.bounds()
-        size = min(x1 - x0, y1 - y0)
-        sh = 0.16 * size if sh is None else sh
-        hl = 0.45 * sh if hl is None else hl
-        sh *= self.s
-        hl *= self.s
-        base = _hex(c)
-        shc = shade(base) if shc is None else _hex(shc)
-        hlc = light(base) if hlc is None else _hex(hlc)
-        lx, ly = ldir or LIGHT
-        L = math.hypot(lx, ly)
-        lx, ly = lx / L, ly / L
+    # -- pieces -----------------------------------------------------------------------
+    def add(self, shape, col, lift=DET, edge=1.0, jit=1.0, a=1.0, recv=1.0, glow=None):
+        """Paste a paper piece. lift: shadow offset (px @PPU160) onto what is under it.
+        glow=(colour, radius_local_units, alpha) adds a soft light halo around the piece."""
+        if shape is None:
+            return None
+        if isinstance(shape, (list, tuple)):
+            shape = poly(shape)
         S = self._tx(shape)
-        if line:
-            self._bandc(S, self._lw(line), lc, kind="line")
-        if sh > 0:
-            self._push(S, shc, 1.0, kind)
-            lit = S & S.moved(lx * sh, ly * sh)
-        else:
-            lit = S
-        if hl > 0:
-            self._push(lit, hlc, 1.0, kind)
-            mid = lit & S.moved(-lx * hl, -ly * hl)
-            self._push(mid, base, 1.0, kind)
-        else:
-            self._push(lit, base, 1.0, kind)
-        return S
+        if S.empty():
+            return None
+        sc = max(0.35, min(1.0, self.s))
+        at = dict(col=_hex(col), lift=lift * self.lk * sc, edge=edge, jit=jit, a=a, recv=recv)
+        if glow:
+            gc, gr, ga = glow
+            at["glow"] = (_hex(gc), gr * self.s, ga)
+        self.pieces.append((S, at))
+        return len(self.pieces) - 1
 
-    def line(self, path, w=None, c=OUTLINE, w1=None, kind="line", closed=False, cap=True, wfun=None):
-        """Stroke in local units (w defaults to the inner line width)."""
-        w = self.px(self.spec["line_px"]) if w is None else w
-        self._push(self._tx(stroke(path, w, w1, closed, cap, wfun)), c, 1.0, kind)
+    def cut(self, pts, amp=1.3, seg=26, seed=None):
+        """Scissor-cut polygon: amp / seg in final px."""
+        return poly(jitter_poly(pts, self.px(amp), self.seed() if seed is None else seed, self.px(seg)))
+
+    def fac(self, cx, cy, rx, ry=None, n=None, amp=0.03, rot=0.0, seed=None):
+        """Snipped round piece (a polygon with visible facets)."""
+        ry = rx if ry is None else ry
+        if n is None:
+            per = 2 * math.pi * math.sqrt((rx * rx + ry * ry) / 2) * self.ppu * self.s
+            n = max(7, min(26, int(per / 15)))
+        return poly(facet_pts(cx, cy, rx, ry, n, self.seed() if seed is None else seed, amp, rot))
+
+    def leaf(self, base, tip, w, bend=0.0, amp=0.6, prof=None):
+        pts = leaf_pts(base, tip, w, bend) if prof is None else leaf_pts(base, tip, w, bend, prof)
+        return poly(jitter_poly(pts, self.px(amp), self.seed(), self.px(30)))
+
+    def rib(self, path, w0, w1=None, tip=False, amp=0.8):
+        return poly(jitter_poly(ribbon_pts(path, w0, w1, tip), self.px(amp), self.seed(), self.px(30)))
+
+    def star(self, cx, cy, ro, ri, n=5, rot=90.0, amp=0.5):
+        return poly(jitter_poly(star_pts(cx, cy, ro, ri, n, rot), self.px(amp), self.seed(), None))
+
+    def glow(self, cx, cy, r, c, a=0.5, ry=None, kind="aura", power=1.6, **_):
+        (x, y), = self._txp([(cx, cy)])
+        self.auras.append(dict(x=x, y=y, r=r * self.s, ry=(r if ry is None else ry) * self.s, col=_hex(c), a=a,
+                               power=power, kind=kind))
+
+    # -- compatibility with the old flat-vector API (unconverted modules still build) ---
+    def fill(self, shape, c, a=1.0, line=None, lc=None, kind="solid"):
+        self.add(shape, c, lift=FLAT if kind != "line" else 0.0, a=a)
+
+    def tone(self, shape, c, *args, **kw):
+        self.add(shape, c, lift=TINY)
+        return self._tx(shape)
+
+    def line(self, path, w=None, c="ink", w1=None, kind="line", closed=False, cap=True, wfun=None):
+        w = self.px(3) if w is None else w
+        self.add(stroke(path, w, w1, closed, cap, wfun), c, lift=FLAT)
+
+    def band(self, *a, **k):
+        pass
 
     def dot(self, x, y, r, c="white", a=1.0, kind="solid"):
-        self._push(self._tx(circle(x, y, r)), c, a, kind)
+        self.add(circle(x, y, r), c, lift=FLAT, a=a)
 
     def glint(self, x, y, r, c="white", kind="over", rot=0.0, thin=0.3):
-        self._push(self._tx(sparkle_shape(x, y, r, thin, rot)), c, 1.0, kind)
-
-    def glow(self, cx, cy, r, c, a=0.5, ry=None, kind="aura", power=1.6, n_rings=14):
-        """Radial alpha gradient disc (vertex colours)."""
-        ry = r if ry is None else ry
-        n = max(24, nseg(max(r, ry) * self.s) // 2)
-        col = rgb(c)
-        polys, vcols = [], []
-        for k in range(n_rings):
-            t0, t1 = k / n_rings, (k + 1) / n_rings
-            a0 = a * (1 - t0) ** power
-            a1 = a * (1 - t1) ** power
-            for i in range(n):
-                th0 = 2 * math.pi * i / n
-                th1 = 2 * math.pi * (i + 1) / n
-                if k == 0:
-                    polys.append([(cx, cy), (cx + r * t1 * math.cos(th0), cy + ry * t1 * math.sin(th0)),
-                                  (cx + r * t1 * math.cos(th1), cy + ry * t1 * math.sin(th1))])
-                    vcols.append([(*col, a0), (*col, a1), (*col, a1)])
-                else:
-                    polys.append([(cx + r * t0 * math.cos(th0), cy + ry * t0 * math.sin(th0)),
-                                  (cx + r * t1 * math.cos(th0), cy + ry * t1 * math.sin(th0)),
-                                  (cx + r * t1 * math.cos(th1), cy + ry * t1 * math.sin(th1)),
-                                  (cx + r * t0 * math.cos(th1), cy + ry * t0 * math.sin(th1))])
-                    vcols.append([(*col, a0), (*col, a1), (*col, a1), (*col, a0)])
-        self.ops.append(Op([self._txp(p) for p in polys], None, 1.0, kind, vcols))
+        self.add(sparkle_shape(x, y, r, thin, rot), c, lift=FLAT)
 
     def vgrad(self, x0, y0, x1, y1, c_top, c_bot, kind="bg", steps=24):
-        ct, cb = rgb(c_top), rgb(c_bot)
-        polys, vcols = [], []
-        for i in range(steps):
-            ya = y0 + (y1 - y0) * i / steps
-            yb = y0 + (y1 - y0) * (i + 1) / steps
-            ta, tb = i / steps, (i + 1) / steps
-            ca = tuple(cb[j] + (ct[j] - cb[j]) * ta for j in range(3))
-            cbb = tuple(cb[j] + (ct[j] - cb[j]) * tb for j in range(3))
-            polys.append([(x0, ya), (x1, ya), (x1, yb), (x0, yb)])
-            vcols.append([(*ca, 1.0), (*ca, 1.0), (*cbb, 1.0), (*cbb, 1.0)])
-        self.ops.append(Op([self._txp(p) for p in polys], None, 1.0, kind, vcols))
+        self.add(rect(x0, y0, x1, y1), mix(c_top, c_bot, 0.5), lift=FLAT, edge=0, jit=0)
 
     def spec_dots(self, x, y, r, c="white"):
-        """Standard glossy specular: big dot + small dot."""
         self.dot(x, y, r, c)
-        self.dot(x + r * 1.5, y - r * 1.2, r * 0.45, c)
 
 
 # =====================================================================================
@@ -909,19 +1019,19 @@ class Draw:
 SPRITES = {}
 ORDER = []
 
+# osh: outer drop shadow (offset px, blur px, alpha) at the sprite's own PPU
 KINDS = {
-    #          ppu   outline line  fixed canvas(px)
-    "world":  (PPU,  6,      3,    None),
-    "deco":   (PPU,  4,      2,    None),
-    "soft":   (PPU,  0,      3,    None),     # clouds: no outline
-    "icon":   (256,  10,     5,    256),
-    "fx":     (128,  0,      3,    128),
-    "app":    (1024, 34,     14,   1024),
+    "world": dict(ppu=PPU, ss=4, fixed=None, lift_k=1.0, osh=(10.5, 3.6, 0.38), sliver=1.1),
+    "deco":  dict(ppu=PPU, ss=4, fixed=None, lift_k=0.55, osh=(3.0, 2.0, 0.12), sliver=0.8),
+    "soft":  dict(ppu=PPU, ss=3, fixed=None, lift_k=1.4, osh=None, sliver=1.2),
+    "icon":  dict(ppu=256, ss=3, fixed=256, lift_k=1.9, osh=(8.0, 3.6, 0.36), sliver=1.6),
+    "fx":    dict(ppu=128, ss=4, fixed=128, lift_k=1.2, osh=None, sliver=1.2),
+    "app":   dict(ppu=1024, ss=2, fixed=1024, lift_k=4.0, osh=None, sliver=3.0),
 }
 
 
-def sprite(name, cat, kind="world", pivot="base", outline=None, ocol=OUTLINE, line=None,
-           canvas=None, group=None, out=None):
+def sprite(name, cat, kind="world", pivot="base", canvas=None, group=None, out=None, osh="kind", ss=None,
+           **_legacy):
     """Register a sprite builder fn(d: Draw).
 
     pivot: 'base' -> drawing origin (0,0) is the ground contact point
@@ -929,31 +1039,40 @@ def sprite(name, cat, kind="world", pivot="base", outline=None, ocol=OUTLINE, li
            'top' -> canvas top edge is y=0 and x-centred on 0, pivot [0.5,1.0]
     canvas: explicit (x0,y0,x1,y1) in drawing units for world sprites (no trim)
     group: sprites sharing a group share one trimmed canvas (e.g. body + blink)
+    osh: 'kind' (default for the kind) | None (no outer shadow) | float (alpha scale) | (off, blur, alpha)
     """
-    ppu, ol, lp, fixed = KINDS[kind]
+    k = KINDS[kind]
+    if osh == "kind":
+        o = k["osh"]
+    elif osh is None:
+        o = None
+    elif isinstance(osh, (int, float)):
+        o = (k["osh"][0], k["osh"][1], k["osh"][2] * osh) if k["osh"] else None
+    else:
+        o = tuple(osh)
 
     def deco(fn):
-        SPRITES[name] = dict(name=name, fn=fn, cat=cat, kind=kind, ppu=ppu,
-                             outline=ol if outline is None else outline, ocol=ocol,
-                             line_px=lp if line is None else line, fixed=fixed, pivot=pivot,
-                             canvas=canvas, group=group, out=out)
-        ORDER.append(name)
+        SPRITES[name] = dict(name=name, fn=fn, cat=cat, kind=kind, ppu=k["ppu"], ss=ss or k["ss"], fixed=k["fixed"],
+                             lift_k=k["lift_k"], osh=o, sliver=k["sliver"], pivot=pivot, canvas=canvas, group=group,
+                             out=out)
+        if name not in ORDER:
+            ORDER.append(name)
         return fn
     return deco
 
 
 # =====================================================================================
-# Blender scene / render
+# Blender: label rasteriser (one Cycles pass, piece index encoded in emission)
 # =====================================================================================
 _MATS = {}
 
 
-def _setup_scene():
+def _setup_scene(samples=24):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     cy = sc.cycles
     cy.device = "CPU"
-    cy.samples = 24
+    cy.samples = samples
     cy.use_adaptive_sampling = False
     cy.use_denoising = False
     cy.seed = 7
@@ -964,10 +1083,6 @@ def _setup_scene():
             setattr(cy, attr, val)
         except Exception:
             pass
-    try:
-        sc.render.filter_size = 1.0
-    except Exception:
-        pass
     sc.render.film_transparent = True
     sc.render.resolution_percentage = 100
     sc.render.dither_intensity = 0.0
@@ -982,7 +1097,8 @@ def _setup_scene():
     return sc
 
 
-def _mat(color, alpha):
+def _mat(color, alpha=1.0):
+    """Flat emission material (used by the contact sheet labels)."""
     key = (color, round(alpha, 4))
     m = _MATS.get(key)
     if m is not None and m.name in bpy.data.materials:
@@ -991,30 +1107,20 @@ def _mat(color, alpha):
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
-    c = rgb(color)
     em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs[0].default_value = (*c, 1.0)
+    em.inputs[0].default_value = (*rgb(color), 1.0)
     em.inputs[1].default_value = 1.0
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    if alpha < 0.9999:
-        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-        mx = nt.nodes.new("ShaderNodeMixShader")
-        mx.inputs[0].default_value = alpha
-        nt.links.new(tr.outputs[0], mx.inputs[1])
-        nt.links.new(em.outputs[0], mx.inputs[2])
-        nt.links.new(mx.outputs[0], out.inputs[0])
-    else:
-        nt.links.new(em.outputs[0], out.inputs[0])
+    nt.links.new(em.outputs[0], out.inputs[0])
     _MATS[key] = m
     return m
 
 
-def _vcol_mat():
-    key = ("__vcol__", 1.0)
-    m = _MATS.get(key)
+def _label_mat():
+    m = _MATS.get("__label__")
     if m is not None and m.name in bpy.data.materials:
         return m
-    m = bpy.data.materials.new("m_vcol")
+    m = bpy.data.materials.new("m_label")
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
@@ -1023,14 +1129,9 @@ def _vcol_mat():
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs[1].default_value = 1.0
     nt.links.new(at.outputs["Color"], em.inputs[0])
-    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-    mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(at.outputs["Alpha"], mx.inputs[0])
-    nt.links.new(tr.outputs[0], mx.inputs[1])
-    nt.links.new(em.outputs[0], mx.inputs[2])
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    nt.links.new(mx.outputs[0], out.inputs[0])
-    _MATS[key] = m
+    nt.links.new(em.outputs[0], out.inputs[0])
+    _MATS["__label__"] = m
     return m
 
 
@@ -1043,99 +1144,104 @@ def _clear_scene():
         bpy.data.cameras.remove(cam)
 
 
-def _build_objects(ops):
-    sc = bpy.context.scene
-    objs = {k: [] for k in ("solid", "line", "aura", "over", "bg")}
-    for i, op in enumerate(ops):
-        z = i * 0.0015
-        verts, faces = [], []
-        for p in op.polys:
+def render_labels(pieces, X0, Y0, Wf, Hf, ppu, ss, tag="sprite"):
+    """Rasterise pieces at ss x the final resolution -> int32 label map (rows top->bottom);
+    0 = empty, i+1 = piece i. Sampling is at pixel centres, so labels are exact."""
+    _clear_scene()
+    sc = _setup_scene(1)
+    cy = sc.cycles
+    cy.transparent_max_bounces = 0
+    try:
+        cy.pixel_filter_type = "BOX"
+        cy.filter_width = 0.01
+    except Exception:
+        pass
+    verts, faces, cols = [], [], []
+    for i, (S, _) in enumerate(pieces):
+        z = i * 0.001
+        lab = i + 1
+        c = (float(lab % 256) / 255.0, float((lab // 256) % 256) / 255.0, float(lab // 65536) / 255.0, 1.0)
+        for p in S.convex_parts():
             b = len(verts)
             verts.extend((x, y, z) for x, y in p)
             faces.append(list(range(b, b + len(p))))
-        me = bpy.data.meshes.new("op%d" % i)
-        me.from_pydata(verts, [], faces)
-        if op.vcols is not None:
-            ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-            flat = []
-            for vc in op.vcols:
-                for c in vc:
-                    flat.extend(c)
-            ca.data.foreach_set("color", flat)
-            me.materials.append(_vcol_mat())
-        else:
-            me.materials.append(_mat(op.color, op.alpha))
-        ob = bpy.data.objects.new("op%d" % i, me)
-        sc.collection.objects.link(ob)
-        objs[op.kind].append(ob)
-    return objs
-
-
-def _ops_bounds(ops):
-    xs0, ys0, xs1, ys1 = [], [], [], []
-    for op in ops:
-        for p in op.polys:
-            b = _bbox(p)
-            xs0.append(b[0]); ys0.append(b[1]); xs1.append(b[2]); ys1.append(b[3])
-    return min(xs0), min(ys0), max(xs1), max(ys1)
-
-
-def _render_pass(sc, objs_all, visible, W, H, tag, opaque=False):
-    vis = set(id(o) for o in visible)
-    for o in objs_all:
-        o.hide_render = id(o) not in vis
-    path = os.path.join(BUILD_DIR, "_pass_%s.exr" % tag)
+            cols.append((c, len(p)))
+    me = bpy.data.meshes.new("pieces")
+    me.from_pydata(verts, [], faces)
+    ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    flat = []
+    for c, n in cols:
+        flat.extend(c * n)
+    ca.data.foreach_set("color", flat)
+    me.materials.append(_label_mat())
+    ob = bpy.data.objects.new("pieces", me)
+    sc.collection.objects.link(ob)
+    W, H = Wf * ss, Hf * ss
+    sc.render.resolution_x = W
+    sc.render.resolution_y = H
+    cam = bpy.data.cameras.new("cam")
+    cam.type = "ORTHO"
+    cam.ortho_scale = max(Wf, Hf) / ppu
+    cam.sensor_fit = "AUTO"
+    cam.clip_start = 0.1
+    cam.clip_end = 500.0
+    co = bpy.data.objects.new("cam", cam)
+    co.location = ((X0 + Wf / 2) / ppu, (Y0 + Hf / 2) / ppu, 100.0)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    os.makedirs(BUILD_DIR, exist_ok=True)
+    path = os.path.join(BUILD_DIR, "_labels_%s.exr" % tag)
     sc.render.filepath = path
-    saved = []
-    if opaque:   # coverage mask: every visible object rendered as opaque white
-        wm = _mat("#FFFFFF", 1.0)
-        for o in visible:
-            saved.append((o, o.data.materials[0]))
-            o.data.materials[0] = wm
     bpy.ops.render.render(write_still=True)
-    for o, m in saved:
-        o.data.materials[0] = m
     inp = oiio.ImageInput.open(path)
     px = np.array(inp.read_image("float"), dtype=np.float32)
     inp.close()
-    if px.shape[2] == 3:
-        px = np.concatenate([px, np.ones(px.shape[:2] + (1,), np.float32)], 2)
-    return px[:, :, :4]
+    a = px[..., 3] > 0.5
+    lab = (np.round(px[..., 0] * 255).astype(np.int32) + 256 * np.round(px[..., 1] * 255).astype(np.int32)
+           + 65536 * np.round(px[..., 2] * 255).astype(np.int32))
+    lab[~a] = 0
+    return lab
 
 
-def dilate(a, R):
-    """Soft disk dilation of a float alpha mask, radius R (pixels). Large radii are split
-    into several passes (disk + disk = disk) to keep the offset count small."""
-    if R <= 0:
-        return a.copy()
-    if R > 14:
-        k = int(math.ceil(R / 12.0))
-        out = a
-        for _ in range(k):
-            out = _dilate1(out, R / k)
-        return out
-    return _dilate1(a, R)
-
-
-def _dilate1(a, R):
-    Ri = int(math.ceil(R + 0.5))
-    H, W = a.shape
-    pad = np.zeros((H + 2 * Ri, W + 2 * Ri), np.float32)
-    pad[Ri:Ri + H, Ri:Ri + W] = a
-    out = a.copy()
-    for dy in range(-Ri, Ri + 1):
-        for dx in range(-Ri, Ri + 1):
-            if dx == 0 and dy == 0:
-                continue
-            w = R + 0.5 - math.hypot(dx, dy)
-            if w <= 0:
-                continue
-            sl = pad[Ri + dy:Ri + dy + H, Ri + dx:Ri + dx + W]
-            if w >= 1:
-                np.maximum(out, sl, out=out)
-            else:
-                np.maximum(out, sl * w, out=out)
+# =====================================================================================
+# numpy image helpers
+# =====================================================================================
+def shift(a, dy, dx, fill=0):
+    """out[r, c] = a[r - dy, c - dx] (content moves down by dy rows, right by dx cols)."""
+    dy, dx = int(round(dy)), int(round(dx))
+    out = np.full_like(a, fill)
+    h, w = a.shape[:2]
+    ys0, ys1 = max(0, dy), min(h, h + dy)
+    xs0, xs1 = max(0, dx), min(w, w + dx)
+    if ys1 > ys0 and xs1 > xs0:
+        out[ys0:ys1, xs0:xs1] = a[ys0 - dy:ys1 - dy, xs0 - dx:xs1 - dx]
     return out
+
+
+def box_blur(a, r, axis=None):
+    """Box blur radius r (pixels), separable via cumulative sums, zero outside."""
+    r = int(r)
+    if r <= 0:
+        return a
+    out = a.astype(np.float32)
+    for ax in ((0, 1) if axis is None else (axis,)):
+        pad = [(r + 1, r) if i == ax else (0, 0) for i in range(out.ndim)]
+        c = np.cumsum(np.pad(out, pad, mode="constant"), axis=ax, dtype=np.float64)
+        n = out.shape[ax]
+        hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=ax)
+        lo = np.take(c, np.arange(0, n), axis=ax)
+        out = ((hi - lo) / (2 * r + 1)).astype(np.float32)
+    return out
+
+
+def blur(a, r, passes=3):
+    """~Gaussian blur with sigma ~ r/sqrt(3)*... (repeated box)."""
+    if r <= 0.3:
+        return a.astype(np.float32)
+    rr = max(1, int(round(r / math.sqrt(passes))))
+    for _ in range(passes):
+        a = box_blur(a, rr)
+    return a
 
 
 def over(top, bot):
@@ -1146,10 +1252,167 @@ def over(top, bot):
 def downsample(img, f):
     if f == 1:
         return img
-    H, W, C = img.shape
-    return img.reshape(H // f, f, W // f, f, C).mean(axis=(1, 3))
+    H, W = img.shape[:2]
+    if img.ndim == 2:
+        return img.reshape(H // f, f, W // f, f).mean(axis=(1, 3))
+    return img.reshape(H // f, f, W // f, f, img.shape[2]).mean(axis=(1, 3))
 
 
+# =====================================================================================
+# paper compositor
+# =====================================================================================
+SH_STRENGTH = 0.42      # interior layer shadows
+SLIVER = 0.24           # cut-edge highlight strength
+
+
+def composite(d, lab, spec, X0, Y0, Wf, Hf, lab_under=None):
+    """Label map -> premultiplied RGBA at final resolution (Hf x Wf)."""
+    ss = spec["ss"]
+    pieces = d.pieces
+    n = len(pieces)
+    R = random.Random(zlib.crc32(("jit:" + (spec["group"] or spec["name"])).encode()))
+    cols = np.zeros((n + 1, 3), np.float32)
+    lifts = np.zeros(n + 1, np.int32)
+    edges = np.zeros(n + 1, np.float32)
+    alphas = np.zeros(n + 1, np.float32)
+    recvs = np.zeros(n + 1, np.float32)
+    for i, (_, at) in enumerate(pieces):
+        c = np.array(rgb(at["col"]), np.float32)
+        j = at["jit"]
+        g = 1.0 + R.uniform(-0.04, 0.04) * j
+        tint = np.array([R.uniform(-0.014, 0.014) for _ in range(3)], np.float32) * j
+        cols[i + 1] = np.clip(c * g + tint, 0, 1)
+        lifts[i + 1] = int(round(at["lift"] * ss))
+        edges[i + 1] = at["edge"]
+        alphas[i + 1] = at["a"]
+        recvs[i + 1] = at["recv"]
+    D = lab
+    img = cols[D]
+    # layered shadows: every lift level casts an offset, softened shadow onto lower sheets
+    Lmap = lifts[D]
+    shadow = np.zeros(D.shape, np.float32)
+    paper = D > 0
+    for off in sorted(set(int(v) for v in lifts[1:] if v > 0)):
+        Dl = np.where(Lmap == off, D, 0)
+        if not Dl.any():
+            continue
+        cast = (shift(Dl, off * SHDIR[1], off * SHDIR[0]) > D) & paper
+        if not cast.any():
+            continue
+        cast = blur(cast.astype(np.float32), max(1.0, off * 0.5), 2)
+        np.maximum(shadow, cast * SH_STRENGTH, out=shadow)
+    shadow *= recvs[D]
+    shc = np.array(rgb(SHADOW), np.float32)
+    shf = 1.0 - shadow[..., None] * (1.0 - shc)[None, None, :] * 1.2
+    img = img * shf
+    # cut edges catch the light: thin bright sliver on the upper-left edge of every piece
+    w = max(1, int(round(spec["sliver"] * ss)))
+    ul = shift(D, w, w)
+    edge = ((D > ul) & paper).astype(np.float32) * edges[D]
+    img = img + (1.0 - img) * edge[..., None] * SLIVER
+    alpha = alphas[D]
+    if lab_under is not None:
+        tr = (alpha < 1.0) & (lab_under > 0)
+        if tr.any():
+            a3 = alpha[..., None]
+            mixed = cols[lab_under] * shf * (1.0 - a3) + img * a3
+            img = np.where(tr[..., None], mixed, img)
+            alpha = np.where(tr, 1.0, alpha).astype(np.float32)
+    body = np.dstack([img * alpha[..., None], alpha]).astype(np.float32)
+    body = downsample(body, ss)
+    out = body
+    # soft light halos (behind the paper, over the drop shadow) and 'over' glows
+    under = np.zeros_like(body)
+    top = np.zeros_like(body)
+    ys = (Y0 + Hf - 0.5 - np.arange(Hf, dtype=np.float32)) / spec["ppu"]
+    xs = (X0 + 0.5 + np.arange(Wf, dtype=np.float32)) / spec["ppu"]
+    gx, gy = np.meshgrid(xs, ys)
+    for g in d.auras:
+        dd = np.sqrt(((gx - g["x"]) / max(g["r"], 1e-6)) ** 2 + ((gy - g["y"]) / max(g["ry"], 1e-6)) ** 2)
+        ga = g["a"] * np.clip(1.0 - dd, 0, 1) ** g["power"]
+        layer = np.dstack([np.array(rgb(g["col"]), np.float32)[None, None, :] * ga[..., None], ga])
+        if g["kind"] == "over":
+            top = over(layer, top)
+        else:
+            under = over(layer, under)
+    groups = {}
+    for i, (_, at) in enumerate(pieces):
+        if at.get("glow"):
+            groups.setdefault(at["glow"], []).append(i + 1)
+    for (gc, gr, ga), ids in groups.items():
+        m = downsample(np.isin(D, ids).astype(np.float32), ss)
+        rpx = gr * spec["ppu"]
+        gm = np.clip(blur(m, rpx * 0.55, 3) * 1.7, 0, 1) * ga
+        layer = np.dstack([np.array(rgb(gc), np.float32)[None, None, :] * gm[..., None], gm])
+        under = over(layer, under)
+    if spec["osh"]:
+        off, br, sa = spec["osh"]
+        A = shift(out[..., 3], off * SHDIR[1], off * SHDIR[0])
+        sh = blur(A, br, 3) * sa
+        shl = np.dstack([shc[None, None, :] * sh[..., None], sh])
+        under = over(under, shl)
+    out = over(out, under)
+    if d.auras and any(g["kind"] == "over" for g in d.auras):
+        out = over(top, out)
+    return out
+
+
+def _pieces_bounds(d):
+    xs0, ys0, xs1, ys1 = [], [], [], []
+    for S, at in d.pieces:
+        b = S.bounds()
+        g = at.get("glow")
+        m = g[1] * 1.2 if g else 0.0
+        xs0.append(b[0] - m); ys0.append(b[1] - m); xs1.append(b[2] + m); ys1.append(b[3] + m)
+    for g in d.auras:
+        xs0.append(g["x"] - g["r"]); xs1.append(g["x"] + g["r"])
+        ys0.append(g["y"] - g["ry"]); ys1.append(g["y"] + g["ry"])
+    return min(xs0), min(ys0), max(xs1), max(ys1)
+
+
+def render_sprite(spec):
+    """Run the builder, rasterise and composite. Returns dict(img=final-res premult, X0, Y0, spec)."""
+    d = Draw(spec)
+    spec["fn"](d)
+    if not d.pieces:
+        raise RuntimeError("sprite %s drew nothing" % spec["name"])
+    ppu = spec["ppu"]
+    if spec["fixed"]:
+        Wf = Hf = spec["fixed"]
+        X0 = -Wf // 2
+        Y0 = -Hf // 2
+    elif spec["canvas"]:
+        cx0, cy0, cx1, cy1 = spec["canvas"]
+        X0, Y0 = int(math.floor(cx0 * ppu)), int(math.floor(cy0 * ppu))
+        Wf, Hf = int(math.ceil(cx1 * ppu)) - X0, int(math.ceil(cy1 * ppu)) - Y0
+    else:
+        bx0, by0, bx1, by1 = _pieces_bounds(d)
+        o = spec["osh"]
+        m = PAD + 3 + (int(math.ceil(o[0] + o[1] * 2.2)) if o else 0)
+        X0 = int(math.floor(bx0 * ppu)) - m
+        Y0 = int(math.floor(by0 * ppu)) - m
+        Wf = int(math.ceil(bx1 * ppu)) + m - X0
+        Hf = int(math.ceil(by1 * ppu)) + m - Y0
+        if spec["pivot"] == "top":   # crop exactly at y=0, x symmetric about 0
+            half = max(-X0, X0 + Wf)
+            X0, Wf = -half, 2 * half
+            Hf = -Y0
+    lab = render_labels(d.pieces, X0, Y0, Wf, Hf, ppu, spec["ss"], spec["name"])
+    # translucent pieces (a < 1) tint the paper under them: label the opaque sheets separately
+    lab_under = None
+    keep = [i for i, (_, at) in enumerate(d.pieces) if at["a"] >= 1.0]
+    if 0 < len(keep) < len(d.pieces):
+        lu = render_labels([d.pieces[i] for i in keep], X0, Y0, Wf, Hf, ppu, spec["ss"], spec["name"] + "_u")
+        remap = np.zeros(len(keep) + 1, np.int32)
+        remap[1:] = np.array(keep, np.int32) + 1
+        lab_under = remap[lu]
+    img = composite(d, lab, spec, X0, Y0, Wf, Hf, lab_under)
+    return dict(img=img, X0=X0, Y0=Y0, spec=spec)
+
+
+# =====================================================================================
+# output
+# =====================================================================================
 def _bleed(rgbs, a, iters=6):
     known = a > 0
     col = rgbs * known[..., None]
@@ -1171,7 +1434,8 @@ def _bleed(rgbs, a, iters=6):
 
 
 def write_png(path, img_premult, bleed_col=None):
-    """img: HxWx4 premultiplied float (display space). Writes straight-alpha RGBA8."""
+    """img: HxWx4 premultiplied float (display space). Writes straight-alpha RGBA8 whose
+    transparent pixels carry the neighbouring edge colour (no dark fringes when filtered)."""
     a = np.clip(img_premult[..., 3], 0, 1)
     a8 = np.round(a * 255.0)
     rgbs = img_premult[..., :3] / np.maximum(a, 1e-6)[..., None]
@@ -1179,109 +1443,30 @@ def write_png(path, img_premult, bleed_col=None):
     a = a8 / 255.0
     rgbs = _bleed(rgbs, a)
     if bleed_col is not None:
-        rem = a <= 0
-        # pixels never reached by the bleed: use a constant
-        far = rem & (rgbs.sum(-1) == 0)
+        far = (a <= 0) & (rgbs.sum(-1) == 0)
         rgbs[far] = rgb(bleed_col)
     out = np.dstack([np.round(rgbs * 255.0), a8]).astype(np.uint8)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    spec = oiio.ImageSpec(out.shape[1], out.shape[0], 4, "uint8")
-    spec.attribute("oiio:UnassociatedAlpha", 1)
-    o = oiio.ImageOutput.create(path)
-    o.open(path, spec)
-    o.write_image(out)
-    o.close()
+    _atomic_write(path, out, 4, unassoc=True)
 
 
 def write_png_opaque(path, img):
     out = np.round(np.clip(img[..., :3], 0, 1) * 255.0).astype(np.uint8)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    spec = oiio.ImageSpec(out.shape[1], out.shape[0], 3, "uint8")
-    o = oiio.ImageOutput.create(path)
-    o.open(path, spec)
-    o.write_image(out)
+    _atomic_write(path, out, 3)
+
+
+def _atomic_write(path, out, nch, unassoc=False):
+    """Write via a dot-prefixed temp file (Unity ignores it) and rename into place."""
+    d = os.path.dirname(path)
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, "." + os.path.basename(path)[:-4] + ".tmp.png")
+    spec = oiio.ImageSpec(out.shape[1], out.shape[0], nch, "uint8")
+    if unassoc:
+        spec.attribute("oiio:UnassociatedAlpha", 1)
+    o = oiio.ImageOutput.create(tmp)
+    o.open(tmp, spec)
+    o.write_image(np.ascontiguousarray(out))
     o.close()
-
-
-def render_sprite(spec):
-    """Run the builder and render. Returns dict(img=final-res premult, X0, Y0 (final px of
-    the image's bottom-left corner in drawing space), spec)."""
-    _clear_scene()
-    sc = _setup_scene()
-    d = Draw(spec)
-    spec["fn"](d)
-    ops = d.ops
-    if not ops:
-        raise RuntimeError("sprite %s drew nothing" % spec["name"])
-    ppu = spec["ppu"]
-    olpx = spec["outline"]
-    if spec["fixed"]:
-        Wf = Hf = spec["fixed"]
-        X0 = -Wf // 2
-        Y0 = -Hf // 2
-    elif spec["canvas"]:
-        cx0, cy0, cx1, cy1 = spec["canvas"]
-        X0, Y0 = int(math.floor(cx0 * ppu)), int(math.floor(cy0 * ppu))
-        Wf, Hf = int(math.ceil(cx1 * ppu)) - X0, int(math.ceil(cy1 * ppu)) - Y0
-    else:
-        bx0, by0, bx1, by1 = _ops_bounds(ops)
-        m = olpx + PAD + 3
-        X0 = int(math.floor(bx0 * ppu)) - m
-        Y0 = int(math.floor(by0 * ppu)) - m
-        Wf = int(math.ceil(bx1 * ppu)) + m - X0
-        Hf = int(math.ceil(by1 * ppu)) + m - Y0
-        if spec["pivot"] == "top":   # crop exactly at y=0, x symmetric about 0
-            half = max(-X0, X0 + Wf)
-            X0, Wf = -half, 2 * half
-            Hf = -Y0
-    W, H = Wf * SS, Hf * SS
-    sc.render.resolution_x = W
-    sc.render.resolution_y = H
-    cam = bpy.data.cameras.new("cam")
-    cam.type = "ORTHO"
-    cam.ortho_scale = max(Wf, Hf) / ppu
-    cam.sensor_fit = "AUTO"
-    cam.clip_start = 0.1
-    cam.clip_end = 500.0
-    co = bpy.data.objects.new("cam", cam)
-    co.location = ((X0 + Wf / 2) / ppu, (Y0 + Hf / 2) / ppu, 100.0)
-    sc.collection.objects.link(co)
-    sc.camera = co
-    os.makedirs(BUILD_DIR, exist_ok=True)
-
-    objs = _build_objects(ops)
-    every = [o for k in objs for o in objs[k]]
-    have = {k: bool(v) for k, v in objs.items()}
-
-    full = _render_pass(sc, every, objs["solid"] + objs["line"], W, H, "full") \
-        if (have["solid"] or have["line"]) else np.zeros((H, W, 4), np.float32)
-    translucent = any(op.kind == "solid" and (op.alpha < 0.9999 or op.vcols is not None) for op in ops)
-    fa = full[..., 3]
-    if translucent:
-        sil = _render_pass(sc, every, objs["solid"], W, H, "sil", opaque=True)[..., 3]
-        mfull = _render_pass(sc, every, objs["solid"] + objs["line"], W, H, "mfull", opaque=True)[..., 3] \
-            if have["line"] else sil
-        balpha = fa * sil / np.maximum(mfull, 1e-6)
-    else:
-        sil = _render_pass(sc, every, objs["solid"], W, H, "sil")[..., 3] if have["line"] else fa
-        balpha = sil
-    straight = full[..., :3] / np.maximum(fa, 1e-6)[..., None]
-    body = np.dstack([straight * balpha[..., None], balpha])
-    if olpx > 0:
-        oa = dilate(sil, olpx * SS) * (1.0 - sil)     # outline ring outside the silhouette
-        oc = np.array(rgb(spec["ocol"]), np.float32)
-        ol = np.dstack([oc[None, None, :] * oa[..., None], oa])
-        img = body + ol
-    else:
-        img = body
-    if have["over"]:
-        img = over(_render_pass(sc, every, objs["over"], W, H, "over"), img)
-    if have["aura"]:
-        img = over(img, _render_pass(sc, every, objs["aura"], W, H, "aura"))
-    if have["bg"]:
-        img = over(img, _render_pass(sc, every, objs["bg"], W, H, "bg"))
-    img = downsample(img, SS)
-    return dict(img=img, X0=X0, Y0=Y0, spec=spec)
+    os.replace(tmp, path)
 
 
 def alpha_bbox(img, thr=0.5 / 255):
@@ -1294,7 +1479,6 @@ def alpha_bbox(img, thr=0.5 / 255):
 
 def finalize(results, manifest):
     """Crop (shared box for a group), write PNGs and manifest entries."""
-    # union crop in drawing-pixel space: x in [X0, X0+W), y measured upward
     boxes = []
     for r in results:
         img, spec = r["img"], r["spec"]
@@ -1302,11 +1486,9 @@ def finalize(results, manifest):
         if spec["fixed"] or spec["canvas"] or spec["pivot"] == "top":
             if spec["pivot"] == "top":
                 x0, yt0, x1, yt1 = alpha_bbox(img)
-                # keep symmetric about x=0 and the top edge at y=0
                 cxp = -r["X0"]
                 half = max(cxp - x0, x1 - cxp) + PAD
-                bx0 = -half
-                bx1 = half
+                bx0, bx1 = -half, half
                 by1 = r["Y0"] + H                      # top (== 0)
                 by0 = r["Y0"] + (H - yt1) - PAD
             else:
@@ -1327,7 +1509,6 @@ def finalize(results, manifest):
         H, W = img.shape[:2]
         cw, ch = int(bx1 - bx0), int(by1 - by0)
         canvas = np.zeros((ch, cw, 4), np.float32)
-        # source rect in image coords (rows from top)
         sx0 = int(bx0 - r["X0"])
         sy0 = int((r["Y0"] + H) - by1)
         ix0, iy0 = max(0, sx0), max(0, sy0)
@@ -1340,14 +1521,14 @@ def finalize(results, manifest):
             written.append(name)
             continue
         path = spec["out"] or os.path.join(OUT_DIR, name + ".png")
-        write_png(path, canvas, bleed_col=spec["ocol"] if spec["outline"] > 0 else "white")
+        write_png(path, canvas, bleed_col=SHADOW if spec["osh"] else "#FFFFFF")
         piv = spec["pivot"]
-        if piv == "center" or spec["fixed"]:
+        if spec["fixed"]:
             pv = [0.5, 0.5]
         elif piv == "top":
             pv = [0.5, 1.0]
-        else:
-            px_, py_ = (0.0, 0.0) if piv == "base" else piv
+        else:   # 'base' and 'center' both pivot on the drawing origin (the canvas carries a shadow)
+            px_, py_ = (0.0, 0.0) if piv in ("base", "center") else piv
             pv = [(px_ * spec["ppu"] - bx0) / cw, (py_ * spec["ppu"] - by0) / ch]
         manifest["sprites"][name] = {"w": cw, "h": ch, "pivot": [round(float(pv[0]), 5), round(float(pv[1]), 5)],
                                      "ppu": spec["ppu"]}
@@ -1366,8 +1547,11 @@ def load_manifest():
 
 
 def save_manifest(m):
+    """Atomic write (Unity may import while the build runs)."""
     m = {"ppu": PPU, "sprites": {k: m["sprites"][k] for k in sorted(m["sprites"])}}
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)
-    with open(MANIFEST, "w") as f:
+    tmp = os.path.join(os.path.dirname(MANIFEST), ".sprite_manifest.tmp")
+    with open(tmp, "w") as f:
         json.dump(m, f, indent=1)
         f.write("\n")
+    os.replace(tmp, MANIFEST)

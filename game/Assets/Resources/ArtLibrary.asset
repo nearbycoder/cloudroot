@@ -152,9 +152,11 @@ MonoBehaviour:
   spriteBG: {fileID: 2100000, guid: 7881f4a2a2b8d4511ad86be1b8c84712, type: 2}
   ground: {fileID: 2100000, guid: cf98d3be83118464d976b741ba5f121e, type: 2}
   ghostIsland: {fileID: 2100000, guid: b3a1c8a212a71498e8a17ce4649f8a1b, type: 2}
+  islandShadow: {fileID: 2100000, guid: cd1fdd6296f3f40768fa8585e7825e41, type: 2}
   skySea: {fileID: 2100000, guid: 520b582d313bb46bfb13adb8525c27a4, type: 2}
   particle: {fileID: 2100000, guid: 5db64eb652e5e495aa849a133b503a5a, type: 2}
   particleAdd: {fileID: 2100000, guid: 10c139079aeca4dd48e90d943583fe37, type: 2}
+  paperGrain: {fileID: 2800000, guid: 5fbf5adb2a4d44221ba1c730b120fbfe, type: 3}
   font: {fileID: 12800000, guid: 1471ceaacfd9d44958b43db9c3936361, type: 3}
   fontBold: {fileID: 12800000, guid: 6c9a87e9883f64d41b5406c9ee0362d1, type: 3}
   volume: {fileID: 11400000, guid: caf9c8b6528c343b89d2e230af907e1a, type: 2}

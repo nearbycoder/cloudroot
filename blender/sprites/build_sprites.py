@@ -2,8 +2,9 @@
 
     blender -b --factory-startup -P blender/sprites/build_sprites.py -- [names | categories | all] [sheet]
 
-No args (or 'all') builds everything and the contact sheet. Names and categories can be
-mixed; 'sheet' (re)builds blender/_build/sheet2d.png from the PNGs on disk.
+No args (or 'all') builds everything, the paper grain texture and the contact sheet. Names and
+categories can be mixed; 'sheet' (re)builds blender/_build/sheet2d.png from the PNGs on disk;
+'grain' (re)builds game/Assets/Art/Textures/paper_grain.png.
 Categories: sprig, nodes, items, structures, tools, creatures, deco, env, sky, fx, ui,
 islands, app.
 """
@@ -29,7 +30,8 @@ import s_ui  # noqa: E402,F401
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     want_sheet = "sheet" in argv or not argv or "all" in argv
-    sel = [a for a in argv if a not in ("sheet", "all")]
+    want_grain = "grain" in argv or not argv or "all" in argv
+    sel = [a for a in argv if a not in ("sheet", "all", "grain")]
     names = []
     if not sel and (not argv or "all" in argv):
         names = list(lib2d.ORDER)
@@ -68,6 +70,9 @@ def main():
                                               time.time() - t))
         done.update(group)
     print("BUILT %d sprites in %.1fs" % (len(done), time.time() - t_all))
+    if want_grain:
+        import paper_grain
+        paper_grain.build()
     if want_sheet:
         import sheet
         sheet.build()

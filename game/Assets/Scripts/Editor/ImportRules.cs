@@ -96,6 +96,19 @@ namespace Cloudroot.EditorTools
                 ti.textureCompression = TextureImporterCompression.CompressedHQ;
                 ti.sRGBTexture = true;
             }
+            else if (assetPath.EndsWith("paper_grain.png"))
+            {
+                // linear grey data sampled in world space: no sRGB, tiling, full mip chain
+                ti.textureType = TextureImporterType.Default;
+                ti.sRGBTexture = false;
+                ti.alphaSource = TextureImporterAlphaSource.None;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.mipmapEnabled = true;
+                ti.filterMode = FilterMode.Trilinear;
+                ti.anisoLevel = 2;
+                ti.maxTextureSize = 512;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+            }
             else if (assetPath.EndsWith("AppIcon.png"))
             {
                 ti.textureType = TextureImporterType.Default;

@@ -24,7 +24,9 @@ Shader "Cloudroot/Sprite"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Lighting2D.hlsl"
+            #include "Paper.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            float4 _MainTex_TexelSize;
             CBUFFER_START(UnityPerMaterial)
                 half _Flash; half4 _FlashColor; half _Glow; half _Fill; half4 _FillColor;
             CBUFFER_END
@@ -45,6 +47,7 @@ Shader "Cloudroot/Sprite"
             {
                 half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 half3 c = t.rgb * i.col.rgb;
+                c *= CR_Grain(i.uv * _MainTex_TexelSize.zw / 160.0);   // paper fibre travels with the sprite
                 c = lerp(c, _FillColor.rgb, _Fill);
                 c = CR_Light(c, i.wp, _Glow);
                 c = lerp(c, _FlashColor.rgb, _Flash);

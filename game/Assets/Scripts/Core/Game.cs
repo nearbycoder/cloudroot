@@ -107,12 +107,24 @@ namespace Cloudroot
 
         void Start()
         {
+            if (Args.Has("-titleShot")) { StartCoroutine(TitleShot()); return; }
             if (botMode)
             {
                 if (Args.Has("-continue") && SaveSystem.Exists()) ContinueGame(); else NewGame(Args.Int("-seed", 12345));
                 var bot = gameObject.AddComponent<BotBrain>();
                 bot.Begin();
             }
+        }
+
+        /// <summary>Screenshot the title screen (and a night variant) to -botOut, then quit. Used for store/README art.</summary>
+        IEnumerator TitleShot()
+        {
+            string dir = Args.Str("-botOut", System.IO.Path.Combine(Application.persistentDataPath, "shots"));
+            System.IO.Directory.CreateDirectory(dir);
+            yield return new WaitForSecondsRealtime(4f);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "title.png"));
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
         }
 
         // ---------------- lifecycle ----------------
@@ -125,7 +137,6 @@ namespace Cloudroot
             foreach (var n in new[] { new Vector2Int(Db.Home + 1, Db.Home), new Vector2Int(Db.Home, Db.Home + 1) })
                 world.islands[n.x, n.y].SetOwnedImmediate();
             world.RefreshBridges(false);
-            world.RefreshGhosts();
             foreach (var isl in world.islands) if (isl.ready) world.Populate(isl, 12, false, false);
             player.transform.position = HomeSpawn;
             player.Init();
@@ -699,7 +710,9 @@ namespace Cloudroot
             if (biomesReached.Contains(Biome.Mire)) { c.Add(("mushroom", 8)); c.Add(("glowcap", 4)); }
             if (biomesReached.Contains(Biome.Ember)) { c.Add(("obsidian", 5)); c.Add(("ember_core", 3)); }
             var pick = c[UnityEngine.Random.Range(0, c.Count)];
-            float scale = 1f + islandsBought * 0.08f;
+            // scarce biome materials grow slowly: a 12-glowcap wish would eat the beacon's supply
+            bool scarce = Db.Item(pick.Item1).value >= 5 && pick.Item1 != "brick";
+            float scale = 1f + islandsBought * (scarce ? 0.025f : 0.08f);
             return (pick.Item1, Mathf.Max(1, Mathf.RoundToInt(pick.Item2 * scale)));
         }
 

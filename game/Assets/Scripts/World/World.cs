@@ -453,6 +453,22 @@ namespace Cloudroot
             for (int i = 0; i < n; i++) { gScore[i] = float.MaxValue; cameFrom[i] = -1; closed[i] = false; }
             var s = ToTile(from);
             if (!InGrid(s.x, s.y)) return null;
+            Vector3? lead = null;
+            if (!Passable(s.x, s.y))
+            {
+                // standing on a tile the grid treats as blocked (rounded corner, edge of a node): start from the
+                // nearest open tile instead, or the search can never leave the start
+                float bd = float.MaxValue; Vector2Int best = s;
+                for (int dx = -2; dx <= 2; dx++)
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        int x = s.x + dx, z = s.y + dz;
+                        if (!Passable(x, z)) continue;
+                        float d = (TileCenter(x, z) - from).sqrMagnitude;
+                        if (d < bd) { bd = d; best = new Vector2Int(x, z); }
+                    }
+                if (bd < float.MaxValue) { s = best; lead = TileCenter(s.x, s.y); }
+            }
             int start = s.x * GridN + s.y;
             gScore[start] = 0;
             var open = new MinHeap();
@@ -486,6 +502,7 @@ namespace Cloudroot
             if (found < 0) return null;
             var path = new List<Vector3>();
             for (int c = found; c != -1 && c != start; c = cameFrom[c]) path.Add(TileCenter(c / GridN, c % GridN));
+            if (lead.HasValue) path.Add(lead.Value);
             path.Reverse();
             return path;
         }

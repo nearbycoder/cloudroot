@@ -84,6 +84,11 @@ namespace Cloudroot
         VisualElement titleBox;
         void BuildTitle()
         {
+            // soft plum vignette so the logo and buttons read over the busy island backdrop
+            var scrim = E("fill", titleLayer, false);
+            scrim.pickingMode = PickingMode.Ignore;
+            scrim.style.backgroundImage = new StyleBackground(ScrimTexture());
+            scrim.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
             titleBox = E("fill center col", titleLayer, false);
             var logoWrap = E("col center", titleBox);
             L("Cloudroot", "logo", logoWrap);
@@ -92,6 +97,24 @@ namespace Cloudroot
             BuildTitleButtons(btns);
             var foot = L("v1.0  ·  made with Unity + Blender  ·  sound by ElevenLabs  ·  github.com/nearbycoder/cloudroot", "t-tiny t-white", titleBox);
             foot.style.position = Position.Absolute; foot.style.bottom = 14;
+        }
+
+        static Texture2D ScrimTexture()
+        {
+            const int W = 128, H = 72;
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W * 2f - 1f, v = (y + 0.5f) / H * 2f - 1f;
+                    float centre = Mathf.Clamp01(1f - Mathf.Sqrt(u * u * 1.6f + (v - 0.05f) * (v - 0.05f) * 2.2f));   // soft ellipse behind the menu
+                    float edge = Mathf.Clamp01((Mathf.Sqrt(u * u + v * v) - 0.7f) / 0.7f);                         // corner vignette
+                    float a = Mathf.Max(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(centre * 1.6f)) * 0.58f, edge * 0.45f);
+                    px[y * W + x] = new Color32(40, 28, 62, (byte)(a * 255));
+                }
+            t.SetPixels32(px); t.Apply();
+            return t;
         }
 
         void BuildTitleButtons(VisualElement btns)
@@ -125,7 +148,7 @@ namespace Cloudroot
             hud.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
             touchLayer.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
             worldLayer.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
-            if (on) { ClosePanel(); CancelPlacement(); var btns = titleBox.Q(className: "col"); BuildTitleButtons(titleBox[1]); }
+            if (on) { ClosePanel(); CancelPlacement(); BuildTitleButtons(titleBox[1]); }
         }
 
         // ---------------- pause & settings ----------------
@@ -189,7 +212,7 @@ namespace Cloudroot
             {
                 var grid = E("row", c);
                 grid.style.flexWrap = Wrap.Wrap;
-                grid.style.justifyContent = Justify.Center;
+                grid.style.width = 4 * 248; grid.style.alignSelf = Align.Center;   // left-aligned rows, centred block
                 foreach (var d in Db.StructureList)
                 {
                     bool unlocked = d.reqSkill == null || Game.I.prog.Has(d.reqSkill);
@@ -383,7 +406,11 @@ namespace Cloudroot
         void BuildMarket(VisualElement c)
         {
             L("Tap an item to sell it. Prices shown per item.", "t-small t-dim", c);
-            var grid = E("row", c);
+            var sv = new ScrollView(ScrollViewMode.Vertical);
+            sv.AddToClassList("scroll");
+            sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            c.Add(sv);
+            var grid = E("row", sv.contentContainer);
             grid.style.flexWrap = Wrap.Wrap;
             foreach (var id in Db.ItemOrder)
             {
@@ -391,7 +418,7 @@ namespace Cloudroot
                 int have = Game.I.inv.Get(id);
                 if (have <= 0) continue;
                 var slot = E("card col", grid, true);
-                slot.style.width = 150; slot.style.alignItems = Align.Center;
+                slot.style.width = 142; slot.style.alignItems = Align.Center;
                 Icon(id, "icon-l", slot);
                 var nm = L(Db.ItemName(id), "t-small", slot);
                 var cnt = L("", "t-tiny t-dim", slot);

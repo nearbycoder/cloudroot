@@ -31,19 +31,23 @@ namespace Cloudroot
 
         public void Init()
         {
+            // columns: ambient, sky paper, darker strip, lighter strip, cloud-sheet tint
             keys = new[]
             {
-                K(0.00f, "#F2D9E0", "#F4C1CB", "#E6A9BE", "#FFF1EC", "#E9BCD0"),
-                K(0.08f, "#FFFFFF", "#A9DBFF", "#8EC8FA", "#FFFFFF", "#D2E2F7"),
-                K(0.40f, "#FFFFFF", "#9FD6FF", "#84C2F7", "#FFFFFF", "#CFE0F7"),
-                K(0.60f, "#FFF6EA", "#B4D7F5", "#9CC3EE", "#FFF9F0", "#DCD8EC"),
-                K(0.68f, "#FFDCC6", "#F7B99A", "#E79A8F", "#FFE5CF", "#E8A9A8"),
-                K(0.74f, "#B9A3C8", "#8C6FB0", "#6A5598", "#D4B5D8", "#9A7BB5"),
-                K(0.80f, "#6A74B8", "#232C66", "#1A2154", "#4F5D9E", "#36417F"),
-                K(0.90f, "#646EB0", "#1F285E", "#171E4E", "#4A5796", "#323C78"),
-                K(0.96f, "#A898BE", "#6C5A9A", "#54477F", "#B9A0C8", "#8670A8"),
-                K(1.00f, "#F2D9E0", "#F4C1CB", "#E6A9BE", "#FFF1EC", "#E9BCD0"),
+                K(0.00f, "#F2D9E0", "#F1C3CB", "#E3A8B8", "#F8DCE0", "#FFF0F0"),
+                K(0.08f, "#FFFFFF", "#8CCFE6", "#74BBD8", "#B5E2EE", "#FFFFFF"),
+                K(0.40f, "#FFFFFF", "#8CCFE6", "#74BBD8", "#B5E2EE", "#FFFFFF"),
+                K(0.60f, "#FFF6EA", "#9CCDE3", "#86B8D5", "#C4E3EC", "#FFF8F0"),
+                K(0.68f, "#FFDCC6", "#F2B6A0", "#E39A8C", "#F9D2BF", "#FFE3D3"),
+                K(0.74f, "#B9A3C8", "#8A70AE", "#6E5896", "#A68DC2", "#C9B2D6"),
+                K(0.80f, "#6A74B8", "#2A336E", "#20285C", "#3A4785", "#6E78B0"),
+                K(0.90f, "#646EB0", "#262F68", "#1D2457", "#36427F", "#6A73AA"),
+                K(0.96f, "#A898BE", "#6E5C9C", "#574883", "#8A78B2", "#B7A6CC"),
+                K(1.00f, "#F2D9E0", "#F1C3CB", "#E3A8B8", "#F8DCE0", "#FFF0F0"),
             };
+            var grain = Art.Lib != null ? Art.Lib.paperGrain : null;
+            Shader.SetGlobalTexture("_CR_Grain", grain != null ? grain : Texture2D.grayTexture);
+            Shader.SetGlobalFloat("_CR_GrainAmt", grain != null ? 0.38f : 0f);   // grain std ~0.04 -> ~3% brightness variation
             Shader.SetGlobalVectorArray(LightsId, lightPos);
             Shader.SetGlobalVectorArray(LightColsId, lightCol);
             Apply();

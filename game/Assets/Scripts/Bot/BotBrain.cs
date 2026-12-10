@@ -28,6 +28,7 @@ namespace Cloudroot
         {
             public Kind kind; public ResourceNode node; public Structure structure; public StructureDef def; public Vector2Int tile;
             public Wisp wisp; public Gloomling enemy; public Drop drop; public float started; public string why;
+            public bool trip;   // harvesting a needed biome-only material: crafting errands wait until it's done
             public List<ResourceNode> clear;
         }
 
@@ -40,6 +41,7 @@ namespace Cloudroot
         Vector3 lastPos;
         int stuckCount;
         readonly Dictionary<object, float> blacklist = new Dictionary<object, float>();
+        readonly Dictionary<object, int> failCount = new Dictionary<object, int>();
         float timeLimit;
         bool ended;
 
@@ -119,12 +121,29 @@ namespace Cloudroot
         {
             int have = g.inv.Get(item);
             needs.TryGetValue(item, out int need);
-            float w = have < need ? 2.2f + (need - have) * 0.04f : 0.35f;
+            float w = have < need ? 2.2f + Mathf.Min(need - have, 25) * 0.04f : 0.35f;
+            // biome-only materials (frost crystal, ember core, sand, glowcap ...) never show up on the home islands,
+            // so a needed one is worth a trip: without this the bot farms meadow rocks forever and never tiers up
+            if (have < need && ExpeditionItem(item)) w *= 3f;
             if (item == "gold_ore") w += 2.5f;
             if (item == "glim") w = 3f;
             if (item == "star_shard") w = 5f;
             if (item == "berry" && g.player.energy < g.player.MaxEnergy * 0.4f && g.inv.Get("berry") < 4) w += 2f;
             return w;
+        }
+
+        static HashSet<string> expeditionItems;
+        static bool ExpeditionItem(string item)
+        {
+            if (expeditionItems == null)
+            {
+                var meadow = new HashSet<string>();
+                foreach (var n in Db.Nodes.Values)
+                    if (n.weights.TryGetValue(Biome.Meadow, out float wt) && wt > 0) foreach (var d in n.drops) meadow.Add(d.item);
+                expeditionItems = new HashSet<string>();
+                foreach (var n in Db.Nodes.Values) foreach (var d in n.drops) if (!meadow.Contains(d.item) && !n.rare) expeditionItems.Add(d.item);
+            }
+            return expeditionItems.Contains(item);
         }
 
         // ---------------- planning ----------------
@@ -204,6 +223,12 @@ namespace Cloudroot
                 if (spot.HasValue) { SetTask(new Task { kind = Kind.Build, def = b, tile = spot.Value, clear = clear, why = "build " + b.id }); return; }
             }
 
+            // a needed biome-only material (beacon parts, tool upgrades) beats routine crafting errands;
+            // without this the late game turns into endless market/mint loops and the beacon never gets built
+            if (task != null && task.kind == Kind.Harvest && task.trip && task.node != null && !task.node.dead && Time.time - task.started < 60f) return;
+            var tripNode = PickNode(out bool isTrip);
+            if (tripNode != null && isTrip) { SetTask(new Task { kind = Kind.Harvest, node = tripNode, trip = true, why = "trip " + tripNode.def.id }); return; }
+
             // crafting visits
             var visit = PickVisit();
             if (visit != null) { SetTask(new Task { kind = Kind.Visit, structure = visit, why = "visit " + visit.def.id }); return; }
@@ -215,7 +240,7 @@ namespace Cloudroot
 
             // harvest
             if (task != null && task.kind == Kind.Harvest && task.node != null && !task.node.dead && Time.time - task.started < 30f) return;
-            var node = PickNode();
+            var node = PickNode(out _);
             if (node != null) { SetTask(new Task { kind = Kind.Harvest, node = node, why = "harvest " + node.def.id }); return; }
             task = null;
         }
@@ -229,26 +254,50 @@ namespace Cloudroot
 
         bool Black(object o) => o != null && blacklist.ContainsKey(o);
 
-        ResourceNode PickNode()
+        ResourceNode PickNode(out bool bestTrip)
         {
+            bestTrip = false;
             var needs = Needs();
             var p = g.player;
             Vector3 pp = p.transform.position;
             ResourceNode best = null; float bestU = 0;
             int dmg = p.Damage;
+            var farm = FarmBiomes(needs);
             foreach (var n in g.world.nodes)
             {
                 if (n.dead || Black(n) || n.island == null || !n.island.ready) continue;
-                float value = 0;
-                foreach (var d in n.def.drops) value += d.chance * (d.min + d.max) * 0.5f * Weight(d.item, needs);
+                float value = 0; bool trip = false;
+                // no node of a needed biome material left anywhere: clear that biome's islands so new ones can sprout
+                if (farm != null && farm.Contains(n.island.biome)) { value += 3f; trip = true; }
+                foreach (var d in n.def.drops)
+                {
+                    value += d.chance * (d.min + d.max) * 0.5f * Weight(d.item, needs);
+                    if (ExpeditionItem(d.item) && d.chance >= 0.25f) { needs.TryGetValue(d.item, out int nd); if (g.inv.Get(d.item) < nd) trip = true; }
+                }
                 if (n.def.id == "chest") value += 25f;
                 value += n.def.xp * 0.15f;
                 float dist = (n.Pos - pp).magnitude;
-                float time = Mathf.Ceil(n.hp / (float)dmg) * Balance.SwingTime + dist / Balance.MoveSpeed * 1.3f + 0.5f;
+                // a needed biome-only material is worth the walk: once there, the whole island is full of it
+                float time = Mathf.Ceil(n.hp / (float)dmg) * Balance.SwingTime + dist / Balance.MoveSpeed * (trip ? 0.25f : 1.3f) + 0.5f;
                 float u = value / time;
-                if (u > bestU) { bestU = u; best = n; }
+                if (u > bestU) { bestU = u; best = n; bestTrip = trip; }
             }
             return best;
+        }
+
+        /// <summary>Biomes to clear when a needed biome-only material has no live node anywhere (islands are capped,
+        /// so a Mire full of mushrooms never grows another glowshroom until something is harvested).</summary>
+        HashSet<Biome> FarmBiomes(Dictionary<string, int> needs)
+        {
+            var shortItems = new HashSet<string>();
+            foreach (var kv in needs) if (ExpeditionItem(kv.Key) && g.inv.Get(kv.Key) < kv.Value) shortItems.Add(kv.Key);
+            if (shortItems.Count == 0) return null;
+            bool Supplies(NodeDef d) => d.drops.Any(x => shortItems.Contains(x.item) && x.chance >= 0.25f);
+            foreach (var n in g.world.nodes)
+                if (!n.dead && !Black(n) && n.island != null && n.island.ready && Supplies(n.def)) return null;
+            var farm = new HashSet<Biome>();
+            foreach (var d in Db.Nodes.Values) if (Supplies(d)) foreach (var kv in d.weights) if (kv.Value > 0) farm.Add(kv.Key);
+            return farm.Count > 0 ? farm : null;
         }
 
         Structure PickVisit()
@@ -288,7 +337,7 @@ namespace Cloudroot
             switch (s.def.id)
             {
                 case "kiln":
-                    Q("gold_ingot", inv.Get("gold_ore") / 2);
+                    if (GlimsWanted() || NeedOf("gold_ingot") > 0) Q("gold_ingot", inv.Get("gold_ore") / 2);
                     Q("iron_ingot", Mathf.Min(inv.Get("iron_ore") / 2, NeedOf("iron_ingot") + 2));
                     if (inv.Get("coal") < 6 && inv.Get("wood") > 12) Q("coal", 3);
                     if (NeedOf("brick") > 0 || inv.Get("brick") < 6) Q("brick", Mathf.Min((inv.Get("stone") - 8) / 2, NeedOf("brick") + 4));
@@ -296,6 +345,7 @@ namespace Cloudroot
                     if (NeedOf("glass") > 0) Q("glass", NeedOf("glass"));
                     break;
                 case "mint":
+                    if (!GlimsWanted()) break;
                     Q("glim", inv.Get("gold_ingot") - (NeedOf("gold_ingot") > 0 ? 0 : 0) - Reserve("gold_ingot"));
                     break;
                 case "workbench":
@@ -315,6 +365,7 @@ namespace Cloudroot
                     if (inv.Get("star_shard") >= 2 + NeedOf("star_shard") + 2) Q("skill_point", 1);
                     break;
                 case "market":
+                    if (!GlimsWanted()) break;
                     foreach (var kv in inv.All().ToList())
                     {
                         int keep = SellKeep(kv.Key, needs);
@@ -335,6 +386,9 @@ namespace Cloudroot
             var t = NextToolRecipe(); if (t != null) foreach (var a in t.inputs) if (a.id == id) r += a.n;
             return r;
         }
+
+        /// <summary>Is there still land to buy? Once the archipelago is complete, Glims have no use and minting/selling is busywork.</summary>
+        bool GlimsWanted() => g.world.islands.Cast<Island>().Any(i => i != null && !i.owned);
 
         int SellKeep(string id, Dictionary<string, int> needs)
         {
@@ -365,6 +419,7 @@ namespace Cloudroot
                         Vector3 c = World.TileCenter(t) + new Vector3((s - 1) * 0.5f, 0, (s - 1) * 0.5f);
                         float dist = (c - anchor).magnitude + (isl == g.world.Home ? 0 : 6f);
                         if (d.id != "lantern" && !NextToPath(tx, tz, s)) dist += 3f;
+                        if (TouchesStructure(t, s)) dist += 10f;   // leave a walkway: packed structures wall each other in
                         if (g.world.CanPlace(t.x, t.y, s, out _)) { if (dist < bestD) { bestD = dist; best = t; } }
                         else if (dist + 4f < bestCD)
                         {
@@ -377,6 +432,17 @@ namespace Cloudroot
             if (best.HasValue && bestD <= bestCD) return best;
             if (bestC.HasValue) { clear = bestClear; return bestC; }
             return best;
+        }
+
+        bool TouchesStructure(Vector2Int t, int s)
+        {
+            for (int x = -1; x <= s; x++)
+                for (int z = -1; z <= s; z++)
+                {
+                    if (x >= 0 && x < s && z >= 0 && z < s) continue;
+                    if (g.world.Occupant(t.x + x, t.y + z) is Structure) return true;
+                }
+            return false;
         }
 
         static bool NextToPath(int tx, int tz, int s) { for (int i = 0; i < s; i++) { if (tx + i == World.H - 1 || tx + i == World.H + 1 || tz + i == World.H - 1 || tz + i == World.H + 1) return true; } return false; }
@@ -552,7 +618,11 @@ namespace Cloudroot
         void Fail(object target, string why)
         {
             metrics.Problem(why + " " + (task != null ? task.why : "") + " at " + g.player.transform.position.ToString("F1"));
-            if (target != null) blacklist[target] = 30f;
+            if (target != null)
+            {
+                failCount.TryGetValue(target, out int fc); failCount[target] = ++fc;
+                blacklist[target] = 30f * Mathf.Min(fc, 8);   // back off harder on targets that keep failing
+            }
             task = null; path = null; decideT = 0;
         }
 

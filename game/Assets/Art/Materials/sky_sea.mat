@@ -26,7 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Parallax: 0.55
-    - _Scale: 0.11
+    - _Scale: 6
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

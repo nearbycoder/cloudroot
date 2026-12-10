@@ -11,20 +11,29 @@ sea of clouds. Tap trees, rocks and crystals to gather, fire up a **Kiln**, pres
 connected by rope bridges, has its own biome, its own resources, and slowly **Blooms** as you
 work it. Reach all five biomes, build the **Skyheart Beacon**, and relight the sky.
 
-## Art direction ("storybook sky-garden", fully 2D)
-- **All 2D.** Flat cartoon sprites with bold dark-plum (#2E2340) outlines, 2–3 flat tones per
-  material (light from the upper left), chunky rounded shapes and big-eyed chibi characters.
-  Every sprite is generated procedurally in Blender (`blender/sprites`) and rendered with an
-  orthographic camera to transparent PNGs (160 px per tile).
+## Art direction ("cut-paper sky-garden", fully 2D)
+- **Cut-paper collage.** Every object is a stack of flat paper pieces with scissor-cut, slightly
+  faceted edges — no ink outlines. Each layer casts a small soft shadow down-right onto the layer
+  below, upper-left cut edges catch a sliver of light, and every sheet has its own tint. A tileable
+  paper-fibre grain (`Art/Textures/paper_grain.png`) is multiplied over sprites, ground and sky in the
+  shaders so the grain stays crisp at any zoom.
+- **Shape language:** the world is angular and varied (bouquet trees of pointed leaves, stacked
+  triangle pines, faceted rocks, sharp crystals, stepped buildings, zigzag grass); the characters stay
+  round and friendly, so they pop against it. Chosen by the user from three Blender style boards
+  (ink/woodcut, cut paper, risograph) — see `blender/style_explore/`.
+- All sprites are generated procedurally in Blender (`blender/sprites`) and rendered to transparent
+  PNGs (160 px per tile) with their drop shadows baked in.
 - Classic 3/4 top-down view: the ground is a square tile grid and objects show their front face.
   Unity renders it with an *oblique orthographic* camera (screen y = world z + height), so tiles
   stay square while upright sprites show at full size. Sorting is painter's order by ground z.
-- Islands are procedural 2D slabs: checkered biome turf, sandy paths, a soft rim, plum outline and
-  an earthy cliff face with a grass overhang, strata and dangling roots.
-- Below: an endless cartoon cloud sea with parallax cloud layers and the odd flock of birds.
+- Islands are paper slabs drawn by one shader: an octagonal top sheet with torn lighter scraps and
+  pebbled paper paths, a pinking-shear grass hem over two-tone clay strata, and a stepped plum keel
+  underneath; each island casts a soft drop shadow onto the sky sheet below. Purchasable islands are
+  translucent sheets with a dashed "cut here" line.
+- Below: layered torn-paper sky strips with parallax, scalloped paper cloud banks and paper stars.
 - Day/night is a 2D tint (ambient colour) with soft glowing light pools from lanterns, kilns and wisps.
 - Everything reacts: squash/stretch, anticipation and hops, face swaps (blink, effort, happy, hurt),
-  hit flashes, particle chips and leaves, coin-flipping glims, floating "+1" text and light shake.
+  hit flashes, paper confetti and leaves, coin-flipping glims, floating "+1" text and light shake.
 
 ## Core loop
 1. **Harvest** nodes on owned islands (hold action). Each hit costs a little energy.

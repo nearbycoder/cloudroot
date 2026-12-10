@@ -26,6 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Alpha: 1
+    - _Chamfer: 1.8
     - _CliffH: 1.5
     - _Half: 5.5
     - _Radius: 1.9

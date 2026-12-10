@@ -1,12 +1,14 @@
-"""Structures: front facade + a sliver of top, pivot at the bottom centre of the base."""
-import math
-from lib2d import (sprite, circle, ellipse, egg, roundpoly, rrect, rect, poly, union, leaf, leaf_mid, blob,
-                   stroke, bez, smooth, arc_pts, above, below, leftof, rightof, halfplane, star,
-                   shade, light, mix, sparkle_shape, rng, Shape, ring, sector)
-from s_nodes import shard, nugget, berry
-from s_items import box3
+"""Structures in cut paper: front facade, pivot at the bottom centre of the base (world PPU 160).
 
-INK = "outline"
+Shape language: stepped, stacked, pinked. 2x2 buildings are ~2 units wide. Engine hooks this art
+lines up with (Structure.cs): kiln smoke at (0.45, 2.1) = chimney top; cookpot smoke at (0, 1.3)
+= above the pot; lantern light at (0, 1.3); default smoke (0.4, 1.8).
+Glows: lantern (lamp), star_shrine (star), beacon (crystal).
+"""
+import math
+from lib2d import (sprite, poly, rect, intersect, halfplane, above, below, leftof, rightof, ribbon_pts, zig_pts,
+                   FLAT, TINY, DET, MID, OBJ)
+import paper_kit as K
 
 
 def struct(name):
@@ -16,80 +18,66 @@ def struct(name):
 # ------------------------------------------------------------------------------------
 # helpers
 # ------------------------------------------------------------------------------------
-def flame_shape(x, y, w, h, lean=0.0):
-    pts = arc_pts(x, y + w, w, 180, 360)
-    pts += bez((x + w, y + w), (x + w * 1.05, y + w + h * 0.3), (x + lean + w * 0.2, y + h * 0.75), (x + lean, y + h))[1:]
-    pts += bez((x + lean, y + h), (x + lean - w * 0.35, y + h * 0.7), (x - w * 1.05, y + w + h * 0.25), (x - w, y + w))[1:-1]
-    return poly(pts)
+def course(d, x0, x1, y, h, col, col2=None, lift=DET, amp=0.6, inset=0.0, dark=0.22):
+    """Horizontal paper strip (masonry course / beam) with an optional darker right end."""
+    S = d.cut([(x0, y), (x1, y), (x1 - inset, y + h), (x0 + inset, y + h)], amp=amp, seg=44)
+    d.add(S, col, lift=lift)
+    if col2:
+        d.add(intersect(S, rightof(x1 - (x1 - x0) * dark)), col2, lift=FLAT, edge=0)
+    return S
 
 
-def fire(d, x, y, s=1.0, line=True):
-    d.fill(flame_shape(x - 0.11 * s, y, 0.09 * s, 0.3 * s, -0.04 * s), "emit_lava", line=line)
-    d.fill(flame_shape(x + 0.12 * s, y, 0.09 * s, 0.32 * s, 0.05 * s), "emit_lava", line=line)
-    d.fill(flame_shape(x, y, 0.15 * s, 0.48 * s, 0.02 * s), "emit_fire", line=line)
-    d.fill(flame_shape(x, y + 0.01 * s, 0.1 * s, 0.33 * s, 0.03 * s), "emit_ember")
-    d.fill(flame_shape(x, y + 0.02 * s, 0.055 * s, 0.18 * s, 0.01 * s), "#FFF1B0")
+def post(d, x0, x1, y0, y1, col="plank1", col2="plank2", lift=DET, amp=0.6):
+    S = d.cut([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], amp=amp, seg=44)
+    d.add(S, col, lift=lift)
+    if col2:
+        d.add(intersect(S, rightof(x0 + (x1 - x0) * 0.6)), col2, lift=FLAT, edge=0)
+    return S
 
 
-def blocks(d, region, x0, y0, x1, y1, bw, bh, col, seed, mortar=None, gap=None, rad=None, tones=None):
-    """Chunky masonry: mortar fill + rounded blocks clipped to region."""
-    gap = d.px(3) if gap is None else gap
-    rad = min(bw, bh) * 0.22 if rad is None else rad
-    d.fill(region, mortar or shade(col, 1.5))
-    R = rng("blk", seed)
-    tones = tones or [col, col, light(col, 0.35), shade(col, 0.3)]
-    rows = int(math.ceil((y1 - y0) / bh))
-    for r in range(rows):
-        yb = y0 + r * bh
-        x = x0 - (bw * 0.5 if r % 2 else 0.0) - bw * R.uniform(0.0, 0.2)
-        while x < x1:
-            w = bw * R.uniform(0.75, 1.2)
-            blk = rrect(x + gap, yb + gap, x + w - gap, yb + bh - gap, rad) & region
-            if not blk.empty():
-                c = R.choice(tones)
-                d.tone(blk, c, sh=gap * 1.3, hl=gap * 0.9)
-            x += w
-
-
-def stone_ring(d, x0, x1, y, h, col="stone", seed=0, n=None):
-    """Row of rounded stones along the ground (front base)."""
-    R = rng("ring", seed)
-    n = n or max(3, int((x1 - x0) / (h * 1.5)))
+def plinth(d, x0, x1, y=0.0, h=0.2, col="stone2", block="stone1", n=4, lift=OBJ):
+    """Stone footing: a dark strip with lighter faceted blocks pasted on it."""
+    d.add(d.cut([(x0, y), (x0 - 0.02, y + h), (x1 + 0.02, y + h), (x1, y)], amp=0.7), col, lift=lift)
     w = (x1 - x0) / n
     for i in range(n):
-        cx = x0 + w * (i + 0.5) + R.uniform(-0.02, 0.02)
-        hh = h * R.uniform(0.85, 1.1)
-        s = egg(cx, y + hh * 0.45, w * 0.56, hh * 0.55, hh * 0.45, p=2.3)
-        d.tone(s, R.choice([col, light(col, 0.3), shade(col, 0.2)]), sh=hh * 0.18, hl=hh * 0.08, line=True)
+        xa = x0 + i * w
+        d.add(d.cut([(xa + 0.03, y + 0.03), (xa + 0.03, y + h - 0.025), (xa + w - 0.03, y + h - 0.02),
+                     (xa + w - 0.03, y + 0.03)], amp=0.5), block, lift=TINY)
 
 
-def log_end(d, x, y, r, col="bark"):
-    d.tone(circle(x, y, r), col, sh=r * 0.15, hl=0.0, line=True)
-    d.fill(circle(x - r * 0.06, y + r * 0.04, r * 0.74), light("plank", 1.3))
-    d.line(arc_pts(x - r * 0.06, y + r * 0.04, r * 0.42, 0, 360), w=d.px(2.5), c="plank", closed=True)
-    d.dot(x - r * 0.06, y + r * 0.04, r * 0.1, "plank")
+def window(d, x, y, w, h, frame="plank2", pane="warm", arch=False, cross=True):
+    """Window: frame sheet, glowing pane, mullions. (x, y) = bottom centre."""
+    def shape(hw, y0, y1):
+        if arch:
+            return [(x - hw, y0), (x + hw, y0), (x + hw, y1 - hw * 0.8), (x, y1), (x - hw, y1 - hw * 0.8)]
+        return [(x - hw, y0), (x + hw, y0), (x + hw, y1), (x - hw, y1)]
+    d.add(d.cut(shape(w * 0.5 + 0.035, y - 0.035, y + h + 0.035), amp=0.4), frame, lift=DET)
+    P = d.cut(shape(w * 0.5, y, y + h), amp=0.3)
+    d.add(P, pane, lift=FLAT)
+    d.add(intersect(P, halfplane(x + w * 0.1, y + h * 0.5, 0.7, -0.7)), "fire1", lift=FLAT, edge=0, a=0.5)
+    if cross:
+        d.add(poly([(x - 0.012, y), (x + 0.012, y), (x + 0.012, y + h), (x - 0.012, y + h)]), frame, lift=FLAT, edge=0)
+        d.add(poly([(x - w * 0.5, y + h * 0.48), (x + w * 0.5, y + h * 0.48), (x + w * 0.5, y + h * 0.48 + 0.024),
+                    (x - w * 0.5, y + h * 0.48 + 0.024)]), frame, lift=FLAT, edge=0)
 
 
-def window(d, x, y, w, h, glow=True, frame="plank_dark", arch=False):
-    r = [0.02, 0.02, w * 0.5 if arch else 0.02, w * 0.5 if arch else 0.02]
-    fr = rrect(x - w / 2 - 0.035, y - h / 2 - 0.035, x + w / 2 + 0.035, y + h / 2 + 0.035,
-               [v + 0.03 for v in r])
-    d.fill(fr, frame, line=True)
-    gl = rrect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, r)
-    d.fill(gl, "glow_warm" if glow else "#5A6E8C")
-    d.fill(gl & below(y - h * 0.15), "emit_ember" if glow else "#4A5A78")
-    d.line([(x, y - h / 2), (x, y + h / 2)], w=d.px(3), c=frame)
-    d.line([(x - w / 2, y), (x + w / 2, y)], w=d.px(3), c=frame)
-    d.fill(gl & poly([(x - w / 2, y + h * 0.1), (x - w * 0.1, y + h / 2 + 0.01), (x - w / 2, y + h / 2 + 0.01)]),
-           "#FFF6D0")
+def roof(d, x0, x1, y, apex, col, col2, teeth=7, depth=0.07, seed=0, lift=OBJ):
+    """Triangular roof with a pinked (zig-zag) eave; darker right slope."""
+    pts = [apex] + zig_pts((x1, y), (x0, y), teeth, depth, seed=seed, jit=0.12)
+    S = d.cut(pts, amp=0.5, seg=60)
+    d.add(S, col, lift=lift)
+    d.add(intersect(S, poly([apex, (x1 + 0.2, y - 0.2), (apex[0] + 0.02, y - 0.2)])), col2, lift=FLAT, edge=0.4)
+    return S
 
 
-def coin(d, x, y, r, line=True):
-    d.tone(circle(x, y, r), "gold", sh=r * 0.18, hl=r * 0.08, shc="gold_dark", line=line)
-    d.line(arc_pts(x, y, r * 0.72, 0, 360), w=max(d.px(3), r * 0.08), c="gold_dark", closed=True)
-    d.fill(star(x, y, r * 0.42, r * 0.19, 5, r=r * 0.04), "gold_dark")
-    d.fill(star(x - r * 0.03, y + r * 0.03, r * 0.36, r * 0.16, 5, r=r * 0.04), "#FFE58A")
-    d.dot(x - r * 0.5, y + r * 0.45, r * 0.12, "white")
+def coin(d, x, y, r, lift=DET):
+    d.add(d.fac(x, y, r, r, n=8, amp=0.02, rot=22.5), "gold2", lift=lift)
+    d.add(d.fac(x - r * 0.06, y + r * 0.06, r * 0.8, r * 0.8, n=8, amp=0.02, rot=22.5), "gold", lift=FLAT)
+    d.add(d.star(x - r * 0.06, y + r * 0.06, r * 0.5, r * 0.22, 4, 90.0, amp=0.1), "gold3", lift=FLAT, edge=0)
+
+
+def bolt(d, x, y, r=0.025, col="metal4"):
+    d.add(d.fac(x, y, r, r, n=6), col, lift=FLAT, edge=0.5)
 
 
 # ------------------------------------------------------------------------------------
@@ -97,87 +85,69 @@ def coin(d, x, y, r, line=True):
 # ------------------------------------------------------------------------------------
 @struct("kiln")
 def kiln(d):
-    # firewood pile (left)
-    for (x, y, r) in ((-0.86, 0.11, 0.1), (-0.66, 0.11, 0.1), (-0.76, 0.28, 0.1)):
-        log_end(d, x, y, r)
-    # chimney behind dome
-    ch = rrect(0.16, 1.0, 0.42, 1.78, 0.03)
-    blocks(d, ch, 0.16, 1.0, 0.42, 1.78, 0.13, 0.1, "brick", 3, gap=d.px(2.5))
-    d.band(ch)
-    rim = rrect(0.12, 1.74, 0.46, 1.88, 0.04)
-    d.tone(rim, "brick", sh=0.03, hl=0.015, line=True)
-    d.fill(rrect(0.19, 1.83, 0.39, 1.88, 0.02), "#3A2228")
-    # dome
-    dome = egg(0.0, 0.12, 0.76, 1.12, 0.12, p=2.15) & above(0.08)
-    d.tone(dome, "clay", sh=0.13, hl=0.05, shc="clay_dark", line=True)
-    for i, yy in enumerate((0.42, 0.72, 0.98)):
-        rx = 0.76 * math.sqrt(max(0.0, 1 - ((yy - 0.12) / 1.12) ** 2.15))
-        d.line(bez((-rx + 0.02, yy), (0.0, yy - 0.07), (rx - 0.02, yy)), w=d.px(4), c="clay_dark")
-    d.fill(ellipse(-0.36, 0.95, 0.1, 0.05, rot=35), light("clay", 1.4))
-    # mouth with stone arch
-    arch_o = rrect(-0.36, 0.08, 0.36, 0.76, [0, 0, 0.36, 0.36])
-    blocks(d, arch_o, -0.36, 0.08, 0.36, 0.76, 0.14, 0.12, "stone", 5, gap=d.px(2.5))
-    d.band(arch_o)
-    mouth = rrect(-0.24, 0.12, 0.24, 0.62, [0, 0, 0.24, 0.24])
-    d.fill(mouth, "#4A2620", line=True)
-    d.fill(mouth & ellipse(0.0, 0.12, 0.3, 0.32), "#8E2E1A")
-    fire(d, 0.0, 0.13, 0.85, line=False)
-    d.glow(0.0, 0.3, 0.42, "emit_fire", a=0.35, kind="over")
-    # base stones
-    stone_ring(d, -0.82, 0.86, 0.0, 0.14, "stone", seed=2, n=9)
-    # loose bricks (right)
-    with d.at(0.66, 0.02):
-        box3(d, 0.0, 0.0, 0.2, 0.1, 0.1, "brick")
-        box3(d, 0.05, 0.1, 0.2, 0.1, 0.1, "brick")
+    """Stepped ziggurat kiln: brick courses as paper strips, each narrower than the last."""
+    for (x, y, r) in ((-1.08, 0.1, 0.1), (-0.88, 0.1, 0.1), (-0.98, 0.27, 0.1)):
+        K.log_end(d, x, y, r, lift=DET)
+    d.add(d.cut([(-0.98, 0.0), (-1.0, 0.2), (1.0, 0.22), (0.97, 0.0)]), "stone2", lift=OBJ)
+    for i, x in enumerate((-0.98, -0.5, 0.0, 0.5)):
+        d.add(d.cut([(x + 0.03, 0.03), (x + 0.03, 0.2), (x + 0.46, 0.21), (x + 0.46, 0.03)], amp=0.5), "stone1",
+              lift=TINY)
+    # chimney
+    d.add(d.cut([(0.3, 0.9), (0.33, 2.0), (0.62, 2.0), (0.64, 0.88)]), "brick2", lift=OBJ)
+    for k in range(4):
+        y = 1.15 + k * 0.22
+        d.add(d.cut([(0.33, y), (0.62, y), (0.62, y + 0.1), (0.33, y + 0.1)], amp=0.4), "brick1", lift=TINY)
+    d.add(d.cut([(0.26, 1.96), (0.27, 2.1), (0.68, 2.1), (0.68, 1.96)]), "stone1", lift=DET)
+    courses = [(0.2, 0.88), (0.42, 0.84), (0.64, 0.76), (0.86, 0.64), (1.06, 0.5), (1.24, 0.34), (1.38, 0.18)]
+    for k, (y, hw) in enumerate(courses):
+        hgt = 0.24 if k < len(courses) - 1 else 0.14
+        col = "brick1" if k % 2 == 0 else "brick3"
+        S = d.cut([(-hw, y), (hw, y), (hw - 0.06, y + hgt), (-hw + 0.06, y + hgt)], amp=0.6, seg=48)
+        d.add(S, col, lift=DET)
+        d.add(intersect(S, rect(hw * 0.35, y - 1, 5, y + 1)), "brick2", lift=FLAT, edge=0)
+    # pointed fire mouth + flames
+    arch = [(-0.34, 0.22), (-0.34, 0.5), (0.0, 0.86), (0.34, 0.5), (0.34, 0.22)]
+    d.add(d.cut([(x * 1.32, 0.2 + (y - 0.2) * 1.12) for x, y in arch], amp=0.5), "stone1", lift=DET)
+    d.add(d.cut(arch, amp=0.3), "mouth", lift=FLAT)
+    d.add(d.cut([(-0.27, 0.22), (-0.22, 0.48), (-0.1, 0.36), (0.0, 0.68), (0.1, 0.38), (0.2, 0.5), (0.27, 0.22)],
+                amp=0.3), "fire2", lift=DET)
+    d.add(d.cut([(-0.16, 0.22), (-0.07, 0.42), (0.02, 0.32), (0.1, 0.48), (0.17, 0.22)], amp=0.3), "fire1", lift=TINY)
+    d.add(d.cut([(-0.06, 0.22), (0.01, 0.33), (0.07, 0.22)], amp=0.2), "fire3", lift=TINY)
 
 
 # ------------------------------------------------------------------------------------
-# mint
+# mint: a little paper house with a coin on the gable
 # ------------------------------------------------------------------------------------
 @struct("mint")
 def mint(d):
-    # screw press (right, behind)
-    px_ = 0.82
-    d.tone(rrect(px_ - 0.12, 0.0, px_ + 0.12, 0.36, 0.04), "stone_dark", sh=0.03, hl=0.0, line=True)
-    d.fill(rect(px_ - 0.025, 0.36, px_ + 0.025, 0.9), "metal", line=True)
-    for y in (0.45, 0.55, 0.65, 0.75):
-        d.line([(px_ - 0.03, y), (px_ + 0.03, y + 0.03)], w=d.px(3), c="metal_dark")
-    d.fill(ellipse(px_, 0.92, 0.16, 0.045), "metal_dark", line=True)
-    d.fill(ellipse(px_, 0.935, 0.12, 0.03), "metal")
-    d.fill(rrect(px_ - 0.1, 0.3, px_ + 0.1, 0.38, 0.02), "gold", line=True)
-    # foundation + walls
-    d.tone(rrect(-0.78, 0.0, 0.78, 0.13, 0.03), "stone_dark", sh=0.03, hl=0.0, line=True)
-    wall = rect(-0.66, 0.12, 0.66, 0.98)
-    blocks(d, wall, -0.66, 0.12, 0.66, 0.98, 0.22, 0.14, "stone", 11)
-    d.band(wall)
-    # roof shadow on wall
-    d.fill(wall & above(0.88), shade("stone", 1.6))
-    # roof (front gable) with tiles
-    outer = roundpoly([(-0.92, 0.84), (0.0, 1.86), (0.92, 0.84), (0.8, 0.76), (0.0, 1.66), (-0.8, 0.76)], 0.04)
-    gable = poly([(-0.66, 0.9), (0.0, 1.62), (0.66, 0.9)])
-    d.fill(gable, "stone", line=True)
-    d.fill(gable & below(0.98), shade("stone", 1.6))
-    coin(d, 0.0, 1.2, 0.2)
-    rc = "ceramic_blue"
-    d.tone(outer, rc, sh=0.05, hl=0.025, line=True)
-    for t in (0.25, 0.5, 0.75):
-        for sgn in (-1, 1):
-            x0, y0 = sgn * (0.86 - 0.86 * t), 0.8 + 0.96 * t
-            d.line([(x0 - sgn * 0.04, y0 - 0.07), (x0 + sgn * 0.08, y0 - 0.02)], w=d.px(3), c=shade(rc, 1.2))
-    d.tone(circle(0.0, 1.84, 0.06), "gold", sh=0.015, hl=0.008, shc="gold_dark", line=True)
-    # door + windows
-    door = rrect(-0.18, 0.12, 0.18, 0.66, [0, 0, 0.18, 0.18])
-    d.fill(rrect(-0.22, 0.12, 0.22, 0.7, [0, 0, 0.22, 0.22]), "stone_dark", line=True)
-    d.tone(door, "plank", sh=0.03, hl=0.0, line=True)
-    for x in (-0.06, 0.06):
-        d.line([(x, 0.14), (x, 0.6)], w=d.px(3), c="plank_dark")
-    d.dot(0.11, 0.36, 0.022, "gold")
-    window(d, -0.44, 0.56, 0.2, 0.2)
-    window(d, 0.44, 0.56, 0.2, 0.2)
-    # coins pile (left)
-    for (x, y) in ((-0.82, 0.03), (-0.72, 0.03), (-0.77, 0.08), (-0.62, 0.03)):
-        d.tone(ellipse(x, y + 0.02, 0.07, 0.03), "gold", sh=0.012, hl=0.0, shc="gold_dark", line=True)
-    d.glint(-0.82, 0.24, 0.05)
+    # chimney (behind the roof); default smoke offset is (0.4, 1.8)
+    post(d, 0.3, 0.52, 1.1, 1.72, "stone1", "stone2", lift=OBJ)
+    course(d, 0.26, 0.56, 1.7, 0.08, "stone3", "stone2", lift=DET)
+    # walls
+    W = d.cut([(-0.78, 0.16), (0.78, 0.16), (0.76, 1.08), (-0.76, 1.08)], amp=0.7, seg=44)
+    d.add(W, "brick1", lift=OBJ)
+    d.add(intersect(W, rightof(0.42)), "brick2", lift=FLAT, edge=0)
+    for k, y in enumerate((0.34, 0.56, 0.78)):
+        off = 0.12 if k % 2 else 0.0
+        for x in (-0.64 + off, -0.18 + off, 0.3 + off):
+            d.add(intersect(d.cut([(x, y), (x + 0.3, y), (x + 0.3, y + 0.025), (x, y + 0.025)], amp=0.1), W), "brick3",
+                  lift=FLAT, edge=0)
+    # roof with a pinked eave, coin on the gable
+    roof(d, -0.98, 0.98, 1.0, (0.0, 1.78), "red", "red2", teeth=9, seed=4)
+    coin(d, 0.0, 1.3, 0.19)
+    # door (pointed arch) + step
+    d.add(d.cut([(-0.24, 0.16), (0.24, 0.16), (0.24, 0.62), (0.0, 0.82), (-0.24, 0.62)], amp=0.4), "plank2", lift=DET)
+    D = d.cut([(-0.18, 0.16), (0.18, 0.16), (0.18, 0.6), (0.0, 0.75), (-0.18, 0.6)], amp=0.3)
+    d.add(D, "plank1", lift=FLAT)
+    d.add(intersect(D, rightof(0.0)), "plank2", lift=FLAT, edge=0)
+    d.add(d.fac(0.1, 0.4, 0.025, 0.025, n=6), "gold", lift=TINY)
+    window(d, -0.5, 0.48, 0.26, 0.3)
+    window(d, 0.5, 0.48, 0.26, 0.3)
+    plinth(d, -0.86, 0.86, 0.0, 0.18, n=5)
+    # stack of fresh coins
+    for k in range(3):
+        d.add(d.fac(0.84, 0.06 + k * 0.05, 0.12, 0.035, n=8), "gold2" if k % 2 else "gold", lift=TINY)
+    coin(d, 0.84, 0.28, 0.08, lift=TINY)
 
 
 # ------------------------------------------------------------------------------------
@@ -185,58 +155,46 @@ def mint(d):
 # ------------------------------------------------------------------------------------
 @struct("workbench")
 def workbench(d):
-    pk, pkd = "plank", "plank_dark"
-    # back board with hanging tools
-    board = rrect(-0.78, 0.7, 0.62, 1.5, 0.03)
-    d.tone(board, shade(pk, 0.4), sh=0.0, hl=0.0, line=True)
-    for x in (-0.43, -0.08, 0.27):
-        d.line([(x, 0.74), (x, 1.46)], w=d.px(3), c=pkd)
-    for x in (-0.7, 0.54):
-        d.dot(x, 1.42, 0.02, "metal_dark")
+    # pegboard + hanging tools
+    B = d.cut([(-0.82, 0.76), (0.5, 0.76), (0.52, 1.52), (-0.8, 1.5)], amp=0.8)
+    d.add(B, "card", lift=OBJ)
+    d.add(intersect(B, rightof(0.2)), "card2", lift=FLAT, edge=0)
+    for i in range(6):
+        for j in range(3):
+            d.add(d.fac(-0.7 + i * 0.22, 0.9 + j * 0.2, 0.018, 0.018, n=5), "card2", lift=FLAT, edge=0)
     # saw
-    with d.at(-0.55, 1.36, rot=-8):
-        blade = poly([(-0.02, 0.0), (0.42, -0.02), (0.42, -0.14), (0.0, -0.2)])
-        d.tone(blade, "iron", sh=0.02, hl=0.0, line=True)
-        for i in range(10):
-            x = 0.02 + i * 0.04
-            d.fill(poly([(x, -0.185 + i * 0.002), (x + 0.04, -0.19 + i * 0.002), (x + 0.02, -0.225)]), "iron", line=0.6)
-        d.tone(rrect(-0.16, -0.17, 0.02, 0.02, 0.05), "cloth_red", sh=0.02, hl=0.0, line=True)
-        d.fill(rrect(-0.12, -0.12, -0.04, -0.03, 0.02), INK)
+    d.add(d.cut([(-0.68, 1.36), (-0.24, 1.36)] + zig_pts((-0.24, 1.22), (-0.62, 1.22), 8, 0.03, seed=2, jit=0.0),
+                amp=0.2), "metal3", lift=DET)
+    d.add(d.cut([(-0.24, 1.2), (-0.1, 1.2), (-0.1, 1.38), (-0.24, 1.38)], amp=0.3), "red", lift=DET)
     # wrench
-    with d.at(0.12, 1.08, rot=20):
-        d.fill(rrect(-0.025, 0.0, 0.025, 0.3, 0.02), "metal", line=True)
-        d.fill(ring(0.0, 0.33, 0.07, 0.035, -60, 240), "metal", line=True)
-    # tabletop (sliver of top + front edge)
-    top = poly([(-0.92, 0.82), (0.92, 0.82), (0.84, 0.95), (-0.84, 0.95)])
-    d.fill(top, light(pk, 1.0), line=True)
-    for x in (-0.5, 0.0, 0.5):
-        d.line([(x, 0.84), (x * 0.95, 0.93)], w=d.px(2.5), c=pk)
-    front = rect(-0.94, 0.68, 0.94, 0.84)
-    d.tone(front, pk, sh=0.03, hl=0.0, line=True)
+    d.add(d.cut(ribbon_pts([(0.08, 0.92), (0.2, 1.32)], 0.05, 0.05), amp=0.3), "metal1", lift=DET)
+    d.add(d.cut([(0.14, 1.3), (0.3, 1.3), (0.3, 1.46), (0.25, 1.46), (0.24, 1.38), (0.2, 1.38), (0.19, 1.46),
+                 (0.14, 1.46)], amp=0.2), "metal1", lift=DET)
     # legs + shelf
-    for x in (-0.82, 0.82):
-        d.tone(rect(x - 0.07, 0.0, x + 0.07, 0.68), pk, sh=0.03, hl=0.0, line=True, ldir=(-1, 0.1))
-    shelf = rect(-0.75, 0.2, 0.75, 0.3)
-    d.tone(shelf, shade(pk, 0.4), sh=0.02, hl=0.0, line=True)
-    # stuff on the shelf
-    box3(d, -0.6, 0.3, 0.26, 0.16, 0.1, "plank_dark")
-    log_end(d, 0.3, 0.38, 0.08)
-    log_end(d, 0.46, 0.38, 0.08)
-    # vice (right end)
-    vx = 0.68
-    d.tone(rrect(vx - 0.12, 0.95, vx + 0.12, 1.1, 0.02), "metal", sh=0.02, hl=0.01, line=True)
-    d.tone(rrect(vx - 0.08, 1.1, vx + 0.08, 1.2, 0.02), "metal_dark", sh=0.015, hl=0.0, line=True)
-    d.fill(rect(vx + 0.12, 1.0, vx + 0.24, 1.03), "metal_dark", line=True)
-    d.dot(vx + 0.25, 1.015, 0.03, "metal", kind="solid")
-    # hammer on top
-    with d.at(-0.25, 0.99, rot=-12):
-        d.fill(rrect(-0.28, -0.025, 0.1, 0.025, 0.02), "bark", line=True)
-        d.tone(rrect(0.08, -0.07, 0.2, 0.07, 0.02), "metal", sh=0.02, hl=0.0, line=True)
-    # plank + nails
-    d.tone(rrect(-0.78, 0.95, -0.42, 1.0, 0.01), light(pk, 0.6), sh=0.0, hl=0.0, line=True)
-    for x in (0.12, 0.2, 0.28):
-        d.fill(rect(x - 0.008, 0.95, x + 0.008, 1.02), "metal_dark")
-        d.fill(rect(x - 0.02, 1.01, x + 0.02, 1.025), "metal_dark")
+    for x0 in (-0.86, 0.68):
+        post(d, x0, x0 + 0.18, 0.0, 0.66, "plank2", None, lift=OBJ)
+    course(d, -0.78, 0.78, 0.18, 0.08, "plank1", "plank2", lift=DET)
+    for (x, y) in ((-0.5, 0.33), (-0.32, 0.33), (-0.41, 0.48)):
+        K.log_end(d, x, y, 0.09, lift=DET)
+    K.chip(d, 0.38, 0.32, 0.1, "rock3", 20, 4, "rock2", lift=DET)
+    # tabletop
+    T = course(d, -0.98, 0.98, 0.62, 0.16, "plank3", None, lift=OBJ)
+    d.add(intersect(T, below(0.68)), "plank1", lift=FLAT, edge=0)
+    # vise (right) + hammer + gear on top
+    post(d, 0.34, 0.78, 0.78, 0.92, "metal2", "metal4", lift=DET)
+    post(d, 0.4, 0.56, 0.92, 1.08, "metal1", "metal2", lift=DET)
+    post(d, 0.6, 0.74, 0.92, 1.08, "metal1", "metal2", lift=DET)
+    d.add(d.cut(ribbon_pts([(0.3, 1.0), (0.84, 1.0)], 0.03, 0.03), amp=0.2), "metal3", lift=TINY)
+    d.add(d.cut(ribbon_pts([(-0.58, 0.8), (-0.18, 0.9)], 0.045, 0.04), amp=0.3), "plank2", lift=DET)
+    d.add(d.cut([(-0.26, 0.82), (-0.12, 0.85), (-0.15, 1.04), (-0.3, 1.0)], amp=0.3), "metal2", lift=DET)
+    n = 7
+    pts = []
+    for i in range(n):
+        a = 360.0 * i / n
+        for (da, r) in ((-13, 0.12), (13, 0.12), (20, 0.085), (360 / n - 20, 0.085)):
+            pts.append((-0.02 + r * math.cos(math.radians(a + da)), 0.92 + r * math.sin(math.radians(a + da))))
+    d.add(d.cut(pts, amp=0.2, seg=200), "copper1", lift=DET)
+    d.add(d.fac(-0.02, 0.92, 0.035, 0.035, n=6), "copper2", lift=FLAT, edge=0)
 
 
 # ------------------------------------------------------------------------------------
@@ -244,40 +202,34 @@ def workbench(d):
 # ------------------------------------------------------------------------------------
 @struct("cookpot")
 def cookpot(d):
-    # back stones, logs, fire
-    stone_ring(d, -0.7, 0.7, 0.12, 0.14, "rock", seed=5, n=6)
-    for (a, b) in (((-0.46, 0.06), (0.32, 0.22)), ((0.46, 0.06), (-0.32, 0.22))):
-        d.fill(stroke([a, b], 0.1), "bark", line=True)
-        d.dot(a[0], a[1], 0.035, light("plank", 1.2))
-    fire(d, -0.2, 0.1, 0.8)
-    fire(d, 0.22, 0.1, 0.75)
-    fire(d, 0.0, 0.08, 1.05)
+    # tripod behind the pot
+    for (a, b) in (((-0.82, 0.0), (0.06, 1.62)), ((0.82, 0.0), (-0.06, 1.62)), ((-0.1, 0.1), (0.0, 1.6))):
+        d.add(d.cut(ribbon_pts([a, b], 0.055, 0.04), amp=0.5), "bark", lift=OBJ)
+    d.add(d.fac(0.0, 1.58, 0.07, 0.06, n=7), "rope", lift=DET)
+    d.add(d.cut(ribbon_pts([(0.0, 1.55), (0.0, 1.06)], 0.018, 0.018), amp=0.1), "metal4", lift=TINY)
+    # stone ring (behind the flames)
+    for i, (x, r) in enumerate(((-0.8, 0.15), (-0.54, 0.14), (0.54, 0.14), (0.8, 0.15))):
+        K.chip(d, x, 0.11, r, "stone1" if i % 2 else "stone2", 15 + i * 40, 5, "stone4", lift=DET, stretch=1.15)
+    d.add(d.cut([(-0.44, 0.0), (0.44, 0.0), (0.38, 0.06), (-0.38, 0.06)], amp=0.3), "char2", lift=TINY)
+    # fire under the pot
+    K.fire(d, 0.0, 0.04, 1.2, glow=("fire2", 0.14, 0.4))
+    for (x, r) in ((-0.3, 0.07), (0.28, 0.065)):
+        K.log_end(d, x, 0.07, r, lift=TINY)
     # pot
-    pc = "#4D5566"
-    py = 0.1
-    body = egg(0.0, 0.72 + py, 0.62, 0.2, 0.46, p=2.3) & below(0.92 + py)
-    for sgn in (-1, 1):
-        d.fill(ring(sgn * 0.62, 0.75 + py, 0.1, 0.055, 90 if sgn > 0 else 90, -90 if sgn > 0 else 270), "metal_dark",
-               line=True)
-    d.tone(body, pc, sh=0.1, hl=0.04, hlc="#6B7588", shc="#353B4C", line=True)
-    d.fill(ellipse(-0.36, 0.62 + py, 0.05, 0.12, rot=-15), "#7E889B")
-    rim = ellipse(0.0, 0.92 + py, 0.66, 0.14)
-    d.tone(rim, pc, sh=0.02, hl=0.0, line=True)
-    stew = ellipse(0.0, 0.93 + py, 0.56, 0.1)
-    d.tone(stew, "stew", sh=0.025, hl=0.0, shc=shade("stew", 1.0))
-    for (x, y, c) in ((-0.25, 0.93, "sunfruit"), (0.12, 0.95, "leaf"), (0.3, 0.91, "sunfruit"), (-0.05, 0.9, "#E8C38A")):
-        d.fill(rrect(x - 0.045, y + py - 0.025, x + 0.045, y + py + 0.025, 0.015), c, line=0.7)
-    for (x, y, r) in ((-0.1, 0.97, 0.025), (0.2, 0.97, 0.018)):
-        d.fill(ring(x, y + py, r, r * 0.55), light("stew", 1.2))
+    body = [(-0.6, 0.98), (-0.66, 0.76), (-0.56, 0.48), (-0.3, 0.33), (0.3, 0.33), (0.56, 0.48), (0.66, 0.76),
+            (0.6, 0.98)]
+    P = d.cut(body, amp=0.7, seg=40)
+    d.add(P, "char3", lift=OBJ)
+    d.add(intersect(P, poly([(0.08, 1.2), (0.9, 1.2), (0.9, 0.0), (0.1, 0.0)])), "char1", lift=FLAT, edge=0)
+    d.add(intersect(P, poly([(-0.66, 0.74), (-0.56, 0.42), (-0.4, 0.34), (-0.46, 0.76)])), "metal2", lift=FLAT, edge=0)
+    for x in (-0.72, 0.72):
+        d.add(d.fac(x, 0.82, 0.07, 0.07, n=7), "char1", lift=DET)
+    course(d, -0.72, 0.72, 0.94, 0.12, "char2", None, lift=DET)
+    d.add(d.fac(0.0, 1.06, 0.62, 0.075, n=14), "stew", lift=FLAT)
+    for (x, c) in ((-0.34, "sunfruit"), (-0.12, "leaf3"), (0.14, "sunfruit"), (0.36, "leaf2"), (0.02, "warm")):
+        d.add(d.fac(x, 1.07, 0.06, 0.03, n=5, rot=x * 200), c, lift=TINY)
     # ladle
-    d.fill(stroke([(0.18, 0.92 + py), (0.52, 1.42 + py)], 0.05), "plank", line=True)
-    # steam
-    for x, ph in ((-0.28, 0.0), (-0.02, 1.2), (0.24, 2.0)):
-        pts = [(x + 0.04 * math.sin(t * 5.0 + ph), 1.08 + py + t * 0.3) for t in [i / 14 for i in range(15)]]
-        d.line(pts, w=0.05, w1=0.01, c="white", kind="over")
-    # front stones (gap in the middle shows the fire)
-    stone_ring(d, -0.88, -0.3, 0.0, 0.16, "rock_light", seed=4, n=3)
-    stone_ring(d, 0.3, 0.88, 0.0, 0.16, "rock_light", seed=6, n=3)
+    d.add(d.cut(ribbon_pts([(0.22, 1.05), (0.58, 1.46)], 0.035, 0.03), amp=0.2), "plank1", lift=DET)
 
 
 # ------------------------------------------------------------------------------------
@@ -285,299 +237,288 @@ def cookpot(d):
 # ------------------------------------------------------------------------------------
 @struct("loom")
 def loom(d):
-    pk, pkd = "plank", "plank_dark"
-    # posts
-    for x in (-0.82, 0.82):
-        d.tone(rect(x - 0.06, 0.0, x + 0.06, 1.62), pk, sh=0.03, hl=0.0, line=True, ldir=(-1, 0.1))
-        d.tone(circle(x, 1.66, 0.075), pk, sh=0.02, hl=0.0, line=True)
-    for (y0, y1) in ((1.42, 1.54), (0.36, 0.46)):
-        d.tone(rect(-0.82, y0, 0.82, y1), pk, sh=0.025, hl=0.0, line=True)
-    # warp threads over a pale backing (open threads would merge into outline)
-    d.fill(rect(-0.76, 0.46, 0.76, 1.42), "#F3EBDD", line=True)
-    d.fill(rect(-0.76, 1.32, 0.76, 1.42), "#E2D6C2")
-    for i in range(15):
-        x = -0.68 + i * (1.36 / 14)
-        d.line([(x, 0.46), (x, 1.42)], w=d.px(3), c="#C9B79A", kind="solid")
-    # woven cloth (stripes)
-    cloth = rect(-0.72, 0.46, 0.72, 1.0)
-    d.band(cloth)
-    stripes = ["cloth_blue", "cloth_yellow", "cloth_red", "petal_white", "cloth_blue", "cloth_yellow", "cloth_red"]
-    for i, c in enumerate(stripes):
-        y0 = 0.46 + i * (0.54 / len(stripes))
-        d.fill(rect(-0.72, y0, 0.72, y0 + 0.54 / len(stripes) + 0.002), c)
-    # heddle bar + shuttle
-    d.tone(rect(-0.8, 1.06, 0.8, 1.13), pkd, sh=0.015, hl=0.0, line=True)
-    with d.at(0.15, 1.0):
-        d.tone(poly([(-0.26, 0.0), (-0.12, 0.05), (0.12, 0.05), (0.26, 0.0), (0.12, -0.05), (-0.12, -0.05)]),
-               "plank_dark", sh=0.012, hl=0.0, line=True)
-        d.fill(rect(-0.06, -0.02, 0.06, 0.02), "cloth_red")
-    # cloth roll at the bottom
-    roll = rrect(-0.74, 0.2, 0.74, 0.36, 0.08)
-    d.tone(roll, "cloth_red", sh=0.03, hl=0.015, line=True)
-    for x in (-0.5, -0.2, 0.1, 0.4):
-        d.line([(x, 0.22), (x + 0.04, 0.34)], w=d.px(3), c=shade("cloth_red", 0.8))
-    # spools on the ground
-    for (x, c) in ((-0.96, "cloth_blue"), (0.96, "cloth_yellow")):
-        d.tone(rrect(x - 0.06, 0.0, x + 0.06, 0.04, 0.01), pk, sh=0.0, hl=0.0, line=True)
-        d.tone(rect(x - 0.045, 0.04, x + 0.045, 0.16), c, sh=0.015, hl=0.0, line=True)
-        d.tone(rrect(x - 0.06, 0.16, x + 0.06, 0.2, 0.01), pk, sh=0.0, hl=0.0, line=True)
+    for x0 in (-0.82, 0.66):
+        post(d, x0, x0 + 0.16, 0.0, 1.62, "plank1", "plank2", lift=OBJ)
+        d.add(d.cut([(x0 - 0.12, 0.0), (x0 + 0.28, 0.0), (x0 + 0.2, 0.1), (x0 - 0.04, 0.1)], amp=0.3), "plank2", lift=DET)
+    course(d, -0.92, 0.92, 1.5, 0.16, "plank3", "plank1", lift=OBJ)
+    course(d, -0.72, 0.72, 0.3, 0.12, "plank1", "plank2", lift=DET)
+    for i in range(11):
+        x = -0.6 + i * 0.12
+        d.add(d.cut([(x - 0.012, 0.42), (x + 0.012, 0.42), (x + 0.012, 1.5), (x - 0.012, 1.5)], amp=0.1), "linen",
+              lift=TINY)
+    # woven cloth: pinked stripes
+    cols = ("red", "linen", "blue", "sun", "red")
+    for k, c in enumerate(cols):
+        y = 0.42 + k * 0.13
+        top = zig_pts((-0.66, y + 0.15), (0.66, y + 0.15), 10, 0.04, seed=k, jit=0.0)
+        d.add(d.cut([(0.66, y), (-0.66, y)] + top, amp=0.2), c, lift=TINY)
+    d.add(d.cut([(-0.66, 0.42), (-0.5, 0.42), (-0.5, 1.02), (-0.66, 1.02)], amp=0.1), "white", lift=FLAT, edge=0, a=0.25)
+    # beater bar + shuttle
+    course(d, -0.78, 0.78, 1.08, 0.08, "plank2", None, lift=DET)
+    d.add(d.cut([(-0.36, 1.2), (-0.2, 1.17), (0.24, 1.17), (0.4, 1.2), (0.24, 1.24), (-0.2, 1.24)], amp=0.2), "plank3",
+          lift=DET)
+    d.add(d.cut([(-0.08, 1.185), (0.1, 1.185), (0.1, 1.225), (-0.08, 1.225)], amp=0.1), "red", lift=FLAT, edge=0)
+    # spools on the top beam + fibre basket
+    for (x, c, c2) in ((-0.5, "red", "red2"), (0.46, "blue", "blue2")):
+        post(d, x - 0.08, x + 0.08, 1.66, 1.84, c, c2, lift=DET)
+        course(d, x - 0.11, x + 0.11, 1.64, 0.04, "plank2", None, lift=TINY)
+        course(d, x - 0.11, x + 0.11, 1.82, 0.04, "plank2", None, lift=TINY)
+    for (tx, c) in ((-0.2, "leaf3"), (-0.1, "leaf2"), (0.02, "leaf4"), (0.1, "leaf3")):
+        d.add(d.leaf((0.95 + tx * 0.3, 0.2), (0.95 + tx * 1.4, 0.48), 0.07, amp=0.3), c, lift=DET)
+    B = d.cut([(0.74, 0.0), (1.12, 0.0), (1.16, 0.26), (0.7, 0.26)], amp=0.5)
+    d.add(B, "rope", lift=OBJ)
+    d.add(intersect(B, rightof(1.0)), "rope2", lift=FLAT, edge=0)
+    for y in (0.07, 0.15):
+        d.add(intersect(d.cut([(0.7, y), (1.16, y), (1.16, y + 0.025), (0.7, y + 0.025)], amp=0.1), B), "rope2",
+              lift=FLAT, edge=0)
 
 
 # ------------------------------------------------------------------------------------
-# market
+# market: counter with crates, striped zig-zag awning
 # ------------------------------------------------------------------------------------
 @struct("market")
 def market(d):
-    pk, pkd = "plank", "plank_dark"
-    for x in (-0.86, 0.86):
-        d.tone(rect(x - 0.05, 0.0, x + 0.05, 1.7), pk, sh=0.025, hl=0.0, line=True, ldir=(-1, 0.1))
+    for x in (-0.86, 0.72):
+        post(d, x, x + 0.14, 0.5, 1.62, "plank1", "plank2", lift=OBJ)
+    # goods
+    for (x0, fill) in ((-0.72, "berry"), (0.08, "sunfruit")):
+        C = d.cut([(x0, 0.6), (x0 + 0.56, 0.6), (x0 + 0.56, 0.86), (x0, 0.86)], amp=0.5)
+        for k in range(5):
+            K.berry(d, x0 + 0.08 + k * 0.1, 0.9 + (k % 2) * 0.03, 0.065, col=fill, lift=TINY)
+        d.add(C, "card", lift=DET)
+        d.add(intersect(C, rightof(x0 + 0.4)), "card2", lift=FLAT, edge=0)
+        d.add(d.cut([(x0 + 0.04, 0.7), (x0 + 0.52, 0.7), (x0 + 0.52, 0.73), (x0 + 0.04, 0.73)], amp=0.1), "card2",
+              lift=FLAT, edge=0)
+    for (x, y) in ((0.76, 0.66), (0.86, 0.66)):
+        d.add(d.fac(x, y, 0.06, 0.06, n=6), "glass", lift=DET)
     # counter
-    counter = rect(-0.8, 0.0, 0.8, 0.72)
-    d.tone(counter, pk, sh=0.04, hl=0.0, line=True)
-    for x in (-0.4, 0.0, 0.4):
-        d.line([(x, 0.03), (x, 0.66)], w=d.px(3), c=pkd)
-    top = poly([(-0.9, 0.7), (0.9, 0.7), (0.84, 0.82), (-0.84, 0.82)])
-    d.fill(top, light(pk, 0.9), line=True)
-    d.tone(rect(-0.92, 0.64, 0.92, 0.72), pkd, sh=0.0, hl=0.0, line=True)
+    Cn = d.cut([(-0.98, 0.0), (0.98, 0.0), (0.98, 0.6), (-0.98, 0.6)], amp=0.8)
+    d.add(Cn, "plank3", lift=OBJ)
+    d.add(intersect(Cn, rightof(0.6)), "plank1", lift=FLAT, edge=0)
+    for x in (-0.66, -0.33, 0.0, 0.33, 0.66):
+        d.add(intersect(d.cut([(x - 0.012, 0.0), (x + 0.012, 0.0), (x + 0.012, 0.6), (x - 0.012, 0.6)], amp=0.1), Cn),
+              "plank1", lift=FLAT, edge=0)
+    course(d, -1.04, 1.04, 0.56, 0.1, "plank1", "plank2", lift=DET)
     # sign
-    sg = rrect(-0.24, 0.24, 0.24, 0.52, 0.04)
-    d.tone(sg, "cloth", sh=0.02, hl=0.0, line=True)
-    coin(d, 0.0, 0.38, 0.09)
-    # crates with goods
-    for (x, goods) in ((-0.5, "berry"), (0.0, "sunfruit"), (0.48, "item")):
-        box3(d, x - 0.2, 0.8, 0.38, 0.18, 0.08, pkd)
-        d.line([(x - 0.2, 0.89), (x + 0.18, 0.89)], w=d.px(3), c=shade(pkd, 0.8))
-        if goods == "berry":
-            for (dx_, dy_) in ((-0.1, 1.03), (0.0, 1.05), (0.1, 1.03), (-0.05, 1.1), (0.05, 1.1)):
-                berry(d, x + dx_, dy_, 0.05)
-        elif goods == "sunfruit":
-            for (dx_, dy_) in ((-0.09, 1.04), (0.09, 1.04), (0.0, 1.12)):
-                d.tone(circle(x + dx_, dy_, 0.075), "sunfruit", sh=0.02, hl=0.0, line=True)
-                d.dot(x + dx_ - 0.025, dy_ + 0.025, 0.012, "white")
-        else:
-            for (dx_, dy_) in ((-0.1, 1.04), (0.1, 1.04), (0.0, 1.1)):
-                d.tone(egg(x + dx_, dy_, 0.07, 0.07, 0.05), "#8EC9F0", sh=0.02, hl=0.0, line=True)
-    # canopy: sliver of top + striped scalloped valance
-    roof = poly([(-1.02, 1.72), (1.02, 1.72), (0.86, 2.18), (-0.86, 2.18)])
-    d.band(roof)
-    n = 8
-    for i in range(n):
-        xa, xb = -1.02 + i * 2.04 / n, -1.02 + (i + 1) * 2.04 / n
-        xa2, xb2 = -0.86 + i * 1.72 / n, -0.86 + (i + 1) * 1.72 / n
-        c = "cloth_red" if i % 2 == 0 else "petal_white"
-        d.fill(poly([(xa, 1.72), (xb, 1.72), (xb2, 2.18), (xa2, 2.18)]), c)
-    d.fill(roof & above(2.08), "#FFFFFF", a=0.18)
-    val = []
-    for i in range(n):
-        xa = -1.02 + i * 2.04 / n
-        val.append(rect(xa, 1.6, xa + 2.04 / n, 1.74) | circle(xa + 1.02 / n, 1.6, 1.02 / n))
-    d.band(union(*val))
-    for i, v in enumerate(val):
-        c = "cloth_red" if i % 2 == 0 else "petal_white"
-        d.tone(v, c, sh=0.03, hl=0.0)
+    d.add(d.cut([(-0.3, 0.16), (0.3, 0.16), (0.3, 0.44), (-0.3, 0.44)], amp=0.4), "linen", lift=DET)
+    coin(d, 0.0, 0.3, 0.1, lift=TINY)
+    # awning: alternating stripes, pinked hem
+    top_y, hem_y = 2.02, 1.48
+    aw = [(-0.86, top_y), (0.86, top_y)] + zig_pts((1.06, hem_y), (-1.06, hem_y), 10, 0.1, seed=6, jit=0.0)
+    A = d.cut(aw, amp=0.4, seg=80)
+    d.add(A, "linen", lift=OBJ)
+    for i in range(10):
+        if i % 2 == 0:
+            xa, xb = -1.06 + i * 0.212, -1.06 + (i + 1) * 0.212
+            d.add(intersect(A, poly([(xa * 0.81, top_y + 0.1), (xb * 0.81, top_y + 0.1), (xb, hem_y - 0.2),
+                                     (xa, hem_y - 0.2)])), "red", lift=FLAT, edge=0)
+    d.add(intersect(A, halfplane(0.0, 1.7, 0.0, -1.0)), "linen2", lift=FLAT, edge=0, a=0.35)
+    course(d, -0.9, 0.9, 1.98, 0.08, "red2", None, lift=DET)
+    # pennant
+    d.add(d.cut(ribbon_pts([(0.0, 2.04), (0.0, 2.42)], 0.018, 0.018), amp=0.1), "plank2", lift=DET)
+    d.add(d.cut([(0.01, 2.42), (0.3, 2.34), (0.01, 2.25)], amp=0.2), "yellow", lift=DET)
 
 
 # ------------------------------------------------------------------------------------
-# lantern (1x1 footprint)
+# lantern (1x1): post at x=0, lamp hanging to the right; engine light at (0, 1.3)
 # ------------------------------------------------------------------------------------
 @struct("lantern")
 def lantern(d):
-    with d.at(0.12, 0.0):   # post centred on the tile / pivot
-        d.glow(0.12, 1.05, 0.5, "glow_warm", a=0.45)
-        d.tone(egg(-0.12, 0.03, 0.17, 0.08, 0.03), "rock_light", sh=0.03, hl=0.0, line=True)
-        post = rect(-0.17, 0.0, -0.07, 1.42)
-        d.tone(post, "bark", sh=0.03, hl=0.0, line=True, ldir=(-1, 0.1))
-        arm = stroke(bez((-0.12, 1.36), (-0.1, 1.48), (0.06, 1.5), (0.18, 1.44)), 0.06)
-        d.fill(arm, "bark", line=True)
-        d.tone(circle(-0.12, 1.45, 0.06), "bark", sh=0.015, hl=0.0, line=True)
-        d.line([(0.15, 1.44), (0.15, 1.3)], w=d.px(3), c="metal_dark", kind="solid")
-        # lantern body
-        cx, cy = 0.15, 1.08
-        d.tone(poly([(cx - 0.1, cy + 0.17), (cx + 0.1, cy + 0.17), (cx + 0.05, cy + 0.24), (cx - 0.05, cy + 0.24)]),
-               "metal_dark", sh=0.015, hl=0.0, line=True)
-        glass = rrect(cx - 0.09, cy - 0.15, cx + 0.09, cy + 0.17, 0.03)
-        d.fill(glass, "metal_dark", line=True)
-        d.fill(rrect(cx - 0.065, cy - 0.12, cx + 0.065, cy + 0.14, 0.02), "glow_warm")
-        d.fill(flame_shape(cx, cy - 0.1, 0.035, 0.15), "emit_ember")
-        d.fill(flame_shape(cx, cy - 0.09, 0.02, 0.09), "#FFF6D0")
-        d.line([(cx, cy - 0.12), (cx, cy + 0.14)], w=d.px(3), c="metal_dark")
-        d.tone(rrect(cx - 0.11, cy - 0.2, cx + 0.11, cy - 0.14, 0.02), "metal_dark", sh=0.0, hl=0.0, line=True)
-        d.dot(cx - 0.045, cy + 0.09, 0.015, "white")
+    cx, cy = 0.27, 1.06
+    d.glow(cx, cy + 0.05, 0.5, "warm", a=0.45)
+    K.chip(d, 0.0, 0.06, 0.16, "rock3", 10, 5, "rock2", lift=DET, stretch=1.2)
+    post(d, -0.06, 0.06, 0.0, 1.46, "bark", "bark2", lift=OBJ)
+    d.add(d.cut([(-0.09, 1.4), (0.36, 1.43), (0.36, 1.49), (-0.09, 1.5)], amp=0.3), "bark", lift=DET)
+    d.add(d.cut([(0.04, 1.42), (0.14, 1.42), (0.04, 1.32)], amp=0.1), "bark2", lift=DET)
+    d.add(d.cut(ribbon_pts([(cx, 1.43), (cx, 1.28)], 0.012, 0.012), amp=0.1), "metal4", lift=TINY)
+    # lamp: pointed cap, glowing pane with flame, base plate
+    d.add(d.cut([(cx - 0.13, cy + 0.17), (cx + 0.13, cy + 0.17), (cx, cy + 0.28)], amp=0.2), "metal4", lift=DET)
+    F = d.cut([(cx - 0.11, cy - 0.15), (cx + 0.11, cy - 0.15), (cx + 0.12, cy + 0.18), (cx - 0.12, cy + 0.18)], amp=0.2)
+    d.add(F, "metal4", lift=DET)
+    G = d.cut([(cx - 0.075, cy - 0.11), (cx + 0.075, cy - 0.11), (cx + 0.08, cy + 0.14), (cx - 0.08, cy + 0.14)],
+              amp=0.2)
+    d.add(G, "warm", lift=FLAT, glow=("warm", 0.12, 0.6))
+    d.add(d.cut(K.flame_pts(cx, cy - 0.1, 0.04, 0.17, 0.0, 1, 5), amp=0.1), "fire2", lift=FLAT, edge=0)
+    d.add(d.cut(K.flame_pts(cx, cy - 0.1, 0.022, 0.1, 0.0, 1, 6), amp=0.1), "fire3", lift=FLAT, edge=0)
+    d.add(poly([(cx - 0.008, cy - 0.11), (cx + 0.008, cy - 0.11), (cx + 0.008, cy + 0.14), (cx - 0.008, cy + 0.14)]),
+          "metal4", lift=FLAT, edge=0)
+    d.add(d.cut([(cx - 0.14, cy - 0.21), (cx + 0.14, cy - 0.21), (cx + 0.12, cy - 0.14), (cx - 0.12, cy - 0.14)],
+                amp=0.2), "metal2", lift=DET)
 
 
 # ------------------------------------------------------------------------------------
-# drone hut
+# drone hut: stepped copper dome with a landing pad on the left
 # ------------------------------------------------------------------------------------
 @struct("drone_hut")
 def drone_hut(d):
-    straw = "#E6C56E"
-    # landing pad on a post (left)
-    d.tone(rect(-0.74, 0.0, -0.66, 0.5), "plank", sh=0.02, hl=0.0, line=True)
-    pad = ellipse(-0.7, 0.52, 0.28, 0.1)
-    d.tone(ellipse(-0.7, 0.5, 0.28, 0.1) | rect(-0.98, 0.44, -0.42, 0.52), "metal_dark", sh=0.0, hl=0.0, line=True)
-    d.fill(pad, "metal", line=True)
-    d.fill(ring(-0.7, 0.52, 0.19, 0.15, ry_scale=0.35), "emit_wisp")
-    d.fill(rect(-0.73, 0.49, -0.67, 0.55), "emit_wisp")
+    # landing pad (left)
+    post(d, -0.76, -0.66, 0.0, 0.5, "plank1", "plank2", lift=OBJ)
+    d.add(d.fac(-0.71, 0.5, 0.3, 0.09, n=12), "metal4", lift=DET)
+    d.add(d.fac(-0.71, 0.54, 0.28, 0.08, n=12), "metal1", lift=FLAT)
+    d.add(d.fac(-0.71, 0.54, 0.19, 0.05, n=10), "beacon2", lift=FLAT, edge=0)
+    d.add(d.fac(-0.71, 0.54, 0.14, 0.035, n=10), "metal1", lift=FLAT, edge=0)
     # antenna
-    d.line([(0.25, 1.4), (0.32, 1.9)], w=0.03, c="metal_dark", kind="solid")
-    d.tone(circle(0.325, 1.92, 0.05), "berry", sh=0.012, hl=0.0, line=True)
-    d.dot(0.31, 1.935, 0.012, "white")
-    # hive body
-    body = egg(0.05, 0.12, 0.72, 1.35, 0.12, p=2.0) & above(0.06)
-    d.tone(body, straw, sh=0.12, hl=0.05, line=True)
-    for i in range(6):
-        yy = 0.26 + i * 0.2
-        rx = 0.72 * math.sqrt(max(0.0, 1 - ((yy - 0.12) / 1.35) ** 2))
-        d.line(bez((0.05 - rx + 0.02, yy), (0.05, yy - 0.08), (0.05 + rx - 0.02, yy)), w=d.px(4), c=shade(straw, 0.9))
+    d.add(d.cut(ribbon_pts([(0.26, 1.3), (0.34, 1.92)], 0.025, 0.02), amp=0.1), "metal4", lift=DET)
+    d.add(d.fac(0.345, 1.94, 0.06, 0.06, n=7), "berry", lift=DET)
+    d.add(d.fac(0.33, 1.955, 0.018, 0.018, n=5), "white", lift=FLAT, edge=0)
+    # stepped dome
+    tiers = [(0.06, 0.72, 0.3), (0.34, 0.64, 0.28), (0.6, 0.53, 0.27), (0.85, 0.4, 0.24), (1.07, 0.25, 0.2)]
+    for k, (y, hw, h) in enumerate(tiers):
+        col = "copper1" if k % 2 == 0 else "copper3"
+        S = d.cut([(0.05 - hw, y), (0.05 + hw, y), (0.05 + hw * 0.9, y + h), (0.05 - hw * 0.9, y + h)], amp=0.6, seg=44)
+        d.add(S, col, lift=OBJ if k == 0 else DET)
+        d.add(intersect(S, rightof(0.05 + hw * 0.4)), "copper2", lift=FLAT, edge=0)
+        for j in range(-2, 3):
+            if abs(j * 0.2) < hw * 0.8:
+                bolt(d, 0.05 + j * hw * 0.38, y + h * 0.5, 0.018, "copper2")
     # sprout on top
-    with d.at(0.05, 1.42, 0.9):
-        d.line(bez((0.0, 0.0), (0.0, 0.06), (0.01, 0.12)), w=0.04, c=shade("sprig_leaf", 0.9), kind="solid")
-        d.tone(leaf((0.0, 0.1), (-0.16, 0.2), 0.11, 0.2), "sprig_leaf", sh=0.02, hl=0.0, line=True)
-        d.tone(leaf((0.01, 0.1), (0.17, 0.24), 0.13, -0.2), "sprig_leaf", sh=0.02, hl=0.0, line=True)
-    # round door + porch
-    d.tone(rrect(-0.28, 0.0, 0.38, 0.08, 0.03), "plank", sh=0.02, hl=0.0, line=True)
-    d.fill(rrect(-0.22, 0.08, 0.32, 0.66, [0, 0, 0.27, 0.27]), shade("plank", 0.5), line=True)
-    d.fill(rrect(-0.15, 0.08, 0.25, 0.58, [0, 0, 0.2, 0.2]), "#3B2A36")
-    d.fill(rrect(-0.15, 0.08, 0.25, 0.58, [0, 0, 0.2, 0.2]) & rightof(0.12), "#2E2030")
-    # little window glow + flag
-    d.fill(circle(0.42, 0.9, 0.08), "plank_dark", line=True)
-    d.fill(circle(0.42, 0.9, 0.055), "glow_warm")
-    d.line([(-0.42, 0.7), (-0.42, 1.08)], w=0.025, c="plank_dark", kind="solid")
-    d.fill(poly([(-0.42, 1.08), (-0.2, 1.02), (-0.42, 0.95)]), "cloth_yellow", line=True)
+    d.add(d.cut(ribbon_pts([(0.05, 1.25), (0.06, 1.38)], 0.03, 0.025), amp=0.1), "sprout2", lift=DET)
+    K.big_leaf(d, (0.05, 1.36), (-0.15, 1.48), 0.12, "sprout", "sprout3", lift=DET, bend=0.05)
+    K.big_leaf(d, (0.06, 1.36), (0.26, 1.52), 0.13, "sprout", "sprout3", lift=DET, bend=-0.05)
+    # porch + door + window
+    course(d, -0.3, 0.42, 0.0, 0.08, "plank1", "plank2", lift=DET)
+    d.add(d.cut([(-0.24, 0.08), (0.34, 0.08), (0.34, 0.5), (0.05, 0.74), (-0.24, 0.5)], amp=0.4), "copper2", lift=DET)
+    Dr = d.cut([(-0.17, 0.08), (0.27, 0.08), (0.27, 0.48), (0.05, 0.66), (-0.17, 0.48)], amp=0.3)
+    d.add(Dr, "mouth", lift=FLAT)
+    d.add(intersect(Dr, rightof(0.14)), "ink", lift=FLAT, edge=0)
+    d.add(d.fac(0.4, 0.98, 0.08, 0.08, n=8, rot=22.5), "copper2", lift=DET)
+    d.add(d.fac(0.4, 0.98, 0.055, 0.055, n=8, rot=22.5), "warm", lift=FLAT)
+    # flag
+    d.add(d.cut(ribbon_pts([(-0.44, 0.66), (-0.44, 1.08)], 0.02, 0.02), amp=0.1), "plank2", lift=DET)
+    d.add(d.cut([(-0.43, 1.08), (-0.2, 1.02), (-0.43, 0.95)], amp=0.2), "yellow", lift=DET)
 
 
 # ------------------------------------------------------------------------------------
-# vault
+# vault: stone strongroom with an octagonal steel door
 # ------------------------------------------------------------------------------------
 @struct("vault")
 def vault(d):
-    st = "stone"
-    front = rect(-0.82, 0.0, 0.82, 1.32)
-    topf = poly([(-0.82, 1.32), (0.82, 1.32), (0.7, 1.6), (-0.7, 1.6)])
-    d.band(union(front, topf))
-    blocks(d, front, -0.82, 0.0, 0.82, 1.32, 0.3, 0.22, st, 21)
-    d.fill(topf, light(st, 0.9))
-    d.fill(topf & poly([(-0.7, 1.6), (-0.82, 1.32), (-0.3, 1.32), (-0.3, 1.6)]), light(st, 1.4))
-    d.line([(-0.82, 1.32), (0.82, 1.32)], w=d.px(3), c=shade(st, 1.3))
-    # metal bands
-    for y in (0.12, 1.18):
-        d.tone(rect(-0.84, y - 0.05, 0.84, y + 0.05), "metal", sh=0.02, hl=0.01, line=True)
-        for x in (-0.6, -0.3, 0.3, 0.6):
-            d.dot(x, y, 0.018, "metal_dark")
-    # gold corners
-    for (x, y) in ((-0.82, 0.0), (0.82, 0.0), (-0.82, 1.32), (0.82, 1.32), (-0.7, 1.6), (0.7, 1.6)):
-        d.tone(rrect(x - 0.08, y - 0.06, x + 0.08, y + 0.08, 0.025), "gold", sh=0.02, hl=0.01, shc="gold_dark", line=True)
-    # round door
-    cx, cy = 0.0, 0.66
-    d.tone(circle(cx, cy, 0.44), "gold", sh=0.06, hl=0.03, shc="gold_dark", line=True)
-    d.tone(circle(cx, cy, 0.34), "steel", sh=0.05, hl=0.02, line=True)
-    for k in range(8):
-        a = math.radians(22.5 + 45 * k)
-        d.dot(cx + 0.39 * math.cos(a), cy + 0.39 * math.sin(a), 0.02, "gold_dark")
-    for k in range(3):
-        a = math.radians(90 + 120 * k)
-        d.line([(cx, cy), (cx + 0.22 * math.cos(a), cy + 0.22 * math.sin(a))], w=0.04, c="metal_dark", kind="solid")
-        d.tone(circle(cx + 0.22 * math.cos(a), cy + 0.22 * math.sin(a), 0.04), "gold", sh=0.01, hl=0.0,
-               shc="gold_dark", line=True)
-    d.tone(circle(cx, cy, 0.08), "gold", sh=0.02, hl=0.01, shc="gold_dark", line=True)
-    d.dot(cx - 0.2, cy + 0.2, 0.025, "white")
-    # coins at the base
-    for (x, y) in ((0.62, 0.02), (0.74, 0.02), (0.68, 0.07)):
-        d.tone(ellipse(x, y + 0.02, 0.07, 0.03), "gold", sh=0.012, hl=0.0, shc="gold_dark", line=True)
-    d.glint(0.5, 1.45, 0.06)
+    W = d.cut([(-0.84, 0.18), (0.84, 0.18), (0.84, 1.3), (-0.84, 1.3)], amp=0.7)
+    d.add(W, "stone2", lift=OBJ)
+    for k in range(5):
+        y = 0.2 + k * 0.22
+        off = 0.14 if k % 2 else 0.0
+        for j in range(5):
+            x = -0.84 + off + j * 0.36 - (0.14 if k % 2 else 0.0)
+            d.add(intersect(d.cut([(x + 0.02, y + 0.02), (x + 0.34, y + 0.02), (x + 0.34, y + 0.2), (x + 0.02, y + 0.2)],
+                                  amp=0.4), W), "stone1" if (j + k) % 3 else "stone3", lift=TINY)
+    d.add(intersect(W, rightof(0.5)), "stone4", lift=FLAT, edge=0, a=0.5)
+    # pilasters
+    for x in (-0.84, 0.66):
+        post(d, x, x + 0.18, 0.18, 1.3, "stone3", "stone1", lift=DET)
+    # cornice + pediment with coin
+    course(d, -0.98, 0.98, 1.28, 0.12, "stone3", "stone2", lift=DET)
+    course(d, -0.86, 0.86, 1.4, 0.08, "stone1", "stone2", lift=DET)
+    P = d.cut([(-0.82, 1.48), (0.82, 1.48), (0.0, 1.84)], amp=0.5)
+    d.add(P, "stone3", lift=DET)
+    d.add(intersect(P, rightof(0.0)), "stone1", lift=FLAT, edge=0)
+    coin(d, 0.0, 1.6, 0.1, lift=TINY)
+    # octagonal door
+    cx, cy, r = 0.0, 0.72, 0.42
+    d.add(d.fac(cx, cy, r + 0.05, r + 0.05, n=8, amp=0.01, rot=22.5), "steel2", lift=DET)
+    Dd = d.fac(cx, cy, r, r, n=8, amp=0.01, rot=22.5)
+    d.add(Dd, "steel1", lift=TINY)
+    d.add(intersect(Dd, halfplane(cx, cy, 0.7, -0.7)), "steel2", lift=FLAT, edge=0)
+    d.add(intersect(Dd, halfplane(cx - 0.12, cy + 0.12, -0.7, 0.7)), "steel3", lift=FLAT, edge=0)
+    for i in range(8):
+        a = math.radians(22.5 + 45 * i)
+        bolt(d, cx + (r - 0.06) * math.cos(a), cy + (r - 0.06) * math.sin(a), 0.028, "metal4")
+    for i in range(3):
+        a = math.radians(90 + 120 * i)
+        d.add(d.cut(ribbon_pts([(cx, cy), (cx + 0.24 * math.cos(a), cy + 0.24 * math.sin(a))], 0.03, 0.03), amp=0.1),
+              "gold", lift=TINY)
+        d.add(d.fac(cx + 0.24 * math.cos(a), cy + 0.24 * math.sin(a), 0.04, 0.04, n=6), "gold2", lift=TINY)
+    d.add(d.fac(cx, cy, 0.08, 0.08, n=8), "gold", lift=TINY)
+    d.add(d.fac(cx - 0.015, cy + 0.015, 0.035, 0.035, n=6), "gold3", lift=FLAT, edge=0)
+    plinth(d, -0.96, 0.96, 0.0, 0.2, n=5)
 
 
 # ------------------------------------------------------------------------------------
-# star shrine
+# star shrine: stepped plinth, faceted column, big glowing paper star
 # ------------------------------------------------------------------------------------
-STAR_L = "#E3DAFF"
-STAR_D = "#8E78E0"
-
-
-def plinth(d, cx, y, rx, h, ry, col="stone"):
-    """Round stone tier: front band + top ellipse."""
-    s = rect(cx - rx, y, cx + rx, y + h) | ellipse(cx, y, rx, ry)
-    d.tone(s, col, sh=0.05, hl=0.0, line=True)
-    top = ellipse(cx, y + h, rx, ry)
-    d.tone(top, light(col, 0.9), sh=0.0, hl=0.02, line=True)
-    return top
-
-
 @struct("star_shrine")
 def star_shrine(d):
-    d.glow(0.0, 1.92, 0.62, "emit_star", a=0.45)
-    plinth(d, 0.0, 0.1, 0.92, 0.14, 0.2, "stone_dark")
-    plinth(d, 0.0, 0.3, 0.7, 0.14, 0.16, "stone")
-    # side pillars with orbs
-    for x in (-0.78, 0.78):
-        p = rrect(x - 0.07, 0.12, x + 0.07, 0.72, 0.02)
-        d.tone(p, "stone", sh=0.03, hl=0.0, line=True, ldir=(-1, 0.1))
-        d.tone(rrect(x - 0.1, 0.7, x + 0.1, 0.78, 0.02), "stone_dark", sh=0.0, hl=0.0, line=True)
-        d.tone(circle(x, 0.86, 0.085), "emit_star", sh=0.025, hl=0.012, hlc=STAR_L, shc=STAR_D, line=True)
-        d.dot(x - 0.03, 0.89, 0.018, "white")
-    # pedestal
-    col = roundpoly([(-0.2, 0.42), (0.2, 0.42), (0.13, 1.08), (-0.13, 1.08)], 0.03)
-    d.tone(col, "stone", sh=0.05, hl=0.02, line=True, ldir=(-1, 0.2))
-    for y in (0.6, 0.85):
-        d.line([(-0.18, y), (0.18, y)], w=d.px(3), c="stone_dark")
-    bowl = poly(arc_pts(0.0, 1.22, 0.34, 180, 360, ry=0.18))
-    d.tone(bowl | rect(-0.34, 1.2, 0.34, 1.23), "stone", sh=0.04, hl=0.0, line=True)
-    d.tone(ellipse(0.0, 1.22, 0.34, 0.08), light("stone", 0.8), sh=0.0, hl=0.0, line=True)
-    d.fill(ellipse(0.0, 1.225, 0.26, 0.05), "emit_star")
-    d.fill(ellipse(-0.04, 1.235, 0.14, 0.025), STAR_L)
-    # floating star
-    with d.at(0.0, 1.88, rot=-8):
-        s = star(0.0, 0.0, 0.36, 0.17, 5, r=0.05, ri_r=0.03)
-        d.tone(s, "emit_star", sh=0.06, hl=0.03, hlc=STAR_L, shc=STAR_D, line=True)
-        d.fill(star(-0.02, 0.02, 0.12, 0.055, 5, r=0.015), STAR_L)
-        d.dot(-0.12, 0.13, 0.025, "white")
-    d.glint(-0.45, 2.15, 0.07)
-    d.glint(0.46, 1.62, 0.05)
-    d.glint(0.4, 2.3, 0.04, STAR_L)
+    sx, sy = 0.0, 2.18
+    d.glow(sx, sy, 0.56, "star1", a=0.42)
+    # side obelisks with small shards
+    for x in (-0.72, 0.72):
+        O = d.cut([(x - 0.1, 0.5), (x + 0.1, 0.5), (x + 0.07, 1.02), (x, 1.14), (x - 0.07, 1.02)], amp=0.4)
+        d.add(O, "stone1", lift=OBJ)
+        d.add(intersect(O, rightof(x + 0.01)), "stone2", lift=FLAT, edge=0)
+        K.shard(d, x, 1.1, 0.045, 0.22, 0, "star1", "star2", "star3", lift=DET, glow=("star1", 0.06, 0.4))
+    # stepped plinth
+    for k, (y, hw, h) in enumerate(((0.0, 0.98, 0.22), (0.22, 0.8, 0.18), (0.4, 0.6, 0.16))):
+        S = d.cut([(-hw, y), (hw, y), (hw - 0.03, y + h), (-hw + 0.03, y + h)], amp=0.7)
+        d.add(S, "stone3" if k % 2 == 0 else "stone1", lift=OBJ)
+        d.add(intersect(S, rightof(hw * 0.5)), "stone2", lift=FLAT, edge=0)
+        d.add(intersect(S, above(y + h - 0.04)), "white", lift=FLAT, edge=0, a=0.35)
+    # column
+    C = d.cut([(-0.22, 0.56), (0.22, 0.56), (0.17, 1.52), (-0.17, 1.52)], amp=0.6)
+    d.add(C, "stone3", lift=OBJ)
+    d.add(intersect(C, rightof(0.05)), "stone1", lift=FLAT, edge=0)
+    for y in (0.78, 1.04, 1.28):
+        d.add(intersect(d.cut([(-0.3, y), (0.3, y), (0.3, y + 0.025), (-0.3, y + 0.025)], amp=0.1), C), "stone2",
+              lift=FLAT, edge=0)
+    d.add(d.cut([(-0.08, 0.66), (-0.04, 0.66), (-0.04, 1.44), (-0.08, 1.44)], amp=0.1), "star3", lift=FLAT, edge=0,
+          a=0.8)
+    course(d, -0.32, 0.32, 1.5, 0.1, "stone3", "stone2", lift=DET)
+    # gold cradle
+    d.add(d.cut([(-0.34, 1.6), (0.34, 1.6), (0.42, 1.86), (0.22, 1.72), (-0.22, 1.72), (-0.42, 1.86)], amp=0.3), "gold",
+          lift=DET)
+    d.add(d.cut([(0.0, 1.6), (0.34, 1.6), (0.42, 1.86), (0.22, 1.72), (0.0, 1.72)], amp=0.2), "gold2", lift=FLAT,
+          edge=0)
+    # star
+    st = d.star(sx, sy, 0.5, 0.23, 5, 90.0, amp=0.4)
+    d.add(st, "star1", lift=OBJ, glow=("star1", 0.18, 0.55))
+    d.add(intersect(st, halfplane(sx, sy, 0.8, -0.6)), "star2", lift=FLAT, edge=0)
+    d.add(d.star(sx - 0.02, sy + 0.02, 0.2, 0.09, 5, 90.0, amp=0.2), "star3", lift=TINY)
+    d.add(d.star(sx - 0.02, sy + 0.02, 0.07, 0.03, 4, 45.0, amp=0.1), "white", lift=FLAT, edge=0)
+    for (x, y, r) in ((-0.56, 2.42, 0.06), (0.6, 2.58, 0.05), (0.5, 1.82, 0.04), (-0.48, 1.9, 0.035)):
+        d.add(d.star(x, y, r, r * 0.26, 4, 90.0, amp=0.05), "star3", lift=TINY)
 
 
 # ------------------------------------------------------------------------------------
-# beacon
+# beacon: tall tower of stacked paper blocks carrying a big faceted crystal (~3.8 tall)
 # ------------------------------------------------------------------------------------
 @struct("beacon")
 def beacon(d):
-    BC = "emit_beacon"
-    BL, BD = "#E6FEFF", "#4FCFE0"
-    d.glow(0.0, 2.9, 0.72, BC, a=0.5)
-    # base tiers
-    plinth(d, 0.0, 0.08, 1.02, 0.16, 0.22, "stone_dark")
-    plinth(d, 0.0, 0.3, 0.82, 0.16, 0.18, "stone")
-    # crystals around the base
-    for (x, h, t) in ((-0.88, 0.32, 14), (0.9, 0.3, -14), (-0.6, 0.22, 6), (0.62, 0.24, -8)):
-        shard(d, x, 0.06, h, 0.06, t, BL, BC, BD)
-    # tower
-    tw = roundpoly([(-0.5, 0.44), (0.5, 0.44), (0.32, 2.3), (-0.32, 2.3)], 0.03)
-    blocks(d, tw, -0.6, 0.44, 0.6, 2.3, 0.26, 0.2, "stone", 31)
-    d.band(tw)
-    d.fill(tw & poly([(0.18, 0.44), (0.6, 0.44), (0.6, 2.3), (0.12, 2.3)]), shade("stone", 0.8), a=0.55)
-    # gold bands
-    for (y, hw) in ((0.92, 0.46), (1.6, 0.39), (2.24, 0.35)):
-        d.tone(rrect(-hw, y - 0.05, hw, y + 0.05, 0.02), "gold", sh=0.02, hl=0.01, shc="gold_dark", line=True)
-    # glowing slits
-    for (x, y) in ((0.0, 0.68), (0.0, 1.27), (-0.22, 1.27), (0.22, 1.27), (0.0, 1.92)):
-        d.fill(rrect(x - 0.045, y - 0.13, x + 0.045, y + 0.13, 0.045), "#2E5560", line=True)
-        d.fill(rrect(x - 0.03, y - 0.11, x + 0.03, y + 0.11, 0.03), BC)
-    # crown
-    crown = roundpoly([(-0.5, 2.28), (0.5, 2.28), (0.42, 2.46), (-0.42, 2.46)], 0.03)
-    d.tone(crown, "gold", sh=0.04, hl=0.02, shc="gold_dark", line=True)
-    for sgn in (-1, 1):
-        prong = stroke(bez((sgn * 0.38, 2.44), (sgn * 0.52, 2.7), (sgn * 0.4, 2.95), (sgn * 0.24, 3.12)), 0.09, 0.05)
-        d.tone(prong, "gold", sh=0.02, hl=0.0, shc="gold_dark", line=True)
-    # crystal heart
-    with d.at(0.0, 2.42):
-        heart = roundpoly([(0.0, 0.0), (0.3, 0.42), (0.0, 0.98), (-0.3, 0.42)], [0.04, 0.05, 0.04, 0.05])
-        d.fill(heart, BD, line=True)
-        d.fill(heart & poly([(0.0, -0.1), (-0.5, 0.42), (0.0, 1.1), (0.02, 1.1), (0.02, -0.1)]), BC)
-        d.fill(heart & poly([(-0.5, 0.42), (0.0, 1.1), (0.0, 0.58)]), BL)
-        d.fill(heart & poly([(0.0, 0.58), (0.5, 0.42), (0.0, 1.1)]), "#B8FBFF")
-        d.line([(-0.16, 0.42), (-0.06, 0.74)], w=0.035, c="white", kind="solid")
-    for sgn in (-1, 1):
-        d.tone(circle(sgn * 0.4, 2.46, 0.06), "gold", sh=0.015, hl=0.0, shc="gold_dark", line=True)
-    d.glint(-0.56, 3.1, 0.09)
-    d.glint(0.6, 2.72, 0.07)
-    d.glint(0.36, 3.32, 0.05, BL)
+    gx, gy = 0.0, 3.24
+    d.glow(gx, gy - 0.05, 0.62, "beacon1", a=0.45)
+    # tower blocks (tapering), alternating stone / steel bands
+    blocks = [(0.0, 0.92, 0.3, "stone2", "stone4"), (0.3, 0.74, 0.36, "stone3", "stone2"),
+              (0.66, 0.62, 0.42, "steel1", "steel2"), (1.08, 0.54, 0.42, "stone3", "stone2"),
+              (1.5, 0.47, 0.42, "steel1", "steel2"), (1.92, 0.41, 0.38, "stone3", "stone2"),
+              (2.3, 0.36, 0.3, "steel1", "steel2")]
+    for k, (y, hw, h, c, c2) in enumerate(blocks):
+        S = d.cut([(-hw, y), (hw, y), (hw * 0.96, y + h), (-hw * 0.96, y + h)], amp=0.7, seg=44)
+        d.add(S, c, lift=OBJ if k < 2 else MID)
+        d.add(intersect(S, rightof(hw * 0.38)), c2, lift=FLAT, edge=0)
+        d.add(intersect(S, above(y + h - 0.035)), "white", lift=FLAT, edge=0, a=0.3)
+    # windows + door
+    for y in (1.18, 1.98):
+        window(d, -0.06, y, 0.16, 0.24, frame="steel2", pane="beacon1", arch=True, cross=False)
+    d.add(d.cut([(-0.24, 0.3), (0.16, 0.3), (0.16, 0.66), (-0.04, 0.84), (-0.24, 0.66)], amp=0.4), "steel2", lift=DET)
+    d.add(d.cut([(-0.18, 0.3), (0.1, 0.3), (0.1, 0.62), (-0.04, 0.75), (-0.18, 0.62)], amp=0.3), "mouth", lift=FLAT)
+    # glowing seams climbing the tower
+    for (x, y0, y1) in ((-0.46, 0.7, 1.46), (0.36, 1.12, 1.88), (-0.3, 1.96, 2.56)):
+        d.add(d.cut(ribbon_pts([(x, y0), (x + 0.02, y1)], 0.02, 0.02), amp=0.1), "beacon2", lift=FLAT, edge=0)
+    # gold cradle prongs
+    for (a, b) in (((-0.34, 2.6), (-0.42, 3.1)), ((0.34, 2.6), (0.42, 3.1))):
+        d.add(d.cut(ribbon_pts([a, b], 0.06, 0.0, tip=True), amp=0.3), "gold", lift=DET)
+    d.add(d.cut([(-0.42, 2.58), (0.42, 2.58), (0.32, 2.74), (-0.32, 2.74)], amp=0.4), "gold", lift=DET)
+    d.add(d.cut([(0.06, 2.58), (0.42, 2.58), (0.32, 2.74), (0.06, 2.74)], amp=0.2), "gold2", lift=FLAT, edge=0)
+    # crystal: elongated faceted gem
+    top, bot = (gx + 0.02, gy + 0.6), (gx, gy - 0.54)
+    L, Rt = (gx - 0.32, gy + 0.06), (gx + 0.32, gy + 0.02)
+    gem = [bot, Rt, (gx + 0.22, gy + 0.34), top, (gx - 0.22, gy + 0.36), L]
+    G = d.cut(gem, amp=0.4, seg=60)
+    d.add(G, "beacon2", lift=OBJ, glow=("beacon1", 0.3, 0.6))
+    c = (gx - 0.04, gy + 0.08)
+    d.add(poly([L, (gx - 0.22, gy + 0.36), top, c]), "beacon1", lift=FLAT, edge=0.5)
+    d.add(poly([Rt, (gx + 0.22, gy + 0.34), top, c]), "beacon2", lift=FLAT, edge=0.5)
+    d.add(poly([bot, Rt, c]), "beacon4", lift=FLAT, edge=0)
+    d.add(poly([(gx - 0.2, gy + 0.08), (gx - 0.14, gy + 0.32), (gx - 0.04, gy + 0.46), (gx - 0.1, gy + 0.1)]),
+          "beacon3", lift=FLAT, edge=0)
+    for (x, y, r) in ((-0.62, 3.56, 0.07), (0.6, 3.7, 0.055), (0.64, 2.9, 0.045), (-0.56, 2.84, 0.04)):
+        d.add(d.star(x, y, r, r * 0.26, 4, 90.0, amp=0.05), "beacon3", lift=TINY)
+    plinth(d, -1.0, 1.0, 0.0, 0.18, n=5)

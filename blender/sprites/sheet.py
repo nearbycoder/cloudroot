@@ -11,7 +11,7 @@ import OpenImageIO as oiio
 import lib2d
 
 SHEET = os.path.join(lib2d.BLENDER_DIR, "_build", "sheet2d.png")
-BG = "#7BC74D"
+BG = "#47A85A"          # paper meadow grass
 W = 2700
 GAP = 26
 LABEL_H = 30
@@ -35,7 +35,9 @@ SECTIONS = [
 
 def _load(name):
     path = os.path.join(lib2d.OUT_DIR, name + ".png")
-    inp = oiio.ImageInput.open(path)
+    cfg = oiio.ImageSpec()
+    cfg.attribute("oiio:UnassociatedAlpha", 1)          # read straight alpha as stored
+    inp = oiio.ImageInput.open(path, cfg)
     px = np.array(inp.read_image("float"), dtype=np.float32)
     inp.close()
     a = px[..., 3:4]
@@ -67,10 +69,14 @@ def _paste(canvas, img, x, y):
 
 
 def _sprig_ref(M, cache):
-    """Assembled Sprig as a list of (img, dx, dy) relative to its ground point (px, y down)."""
+    """Assembled Sprig exactly as Player.cs rigs it (rig scale 1): body at y 0.05, feet at
+    (+-0.13, 0.03) in front of the body, leaf on top at 0.05 + 0.9 * body sprite height."""
+    if "sprig_body" not in M:
+        return []
+    bodyH = M["sprig_body"]["h"] / M["sprig_body"]["ppu"]
     parts = []
-    for (n, wx, wy) in (("sprig_leaf", -0.02, 0.685), ("sprig_foot", -0.13, 0.03), ("sprig_foot", 0.13, 0.03),
-                        ("sprig_body", 0.0, 0.04)):
+    for (n, wx, wy) in (("sprig_body", 0.0, 0.05), ("sprig_foot", -0.13, 0.03), ("sprig_foot", 0.13, 0.03),
+                        ("sprig_leaf", 0.0, 0.05 + 0.9 * bodyH)):
         if n not in M:
             return []
         e = M[n]
@@ -198,7 +204,7 @@ def build():
     canvas = np.zeros((H, W, 4), np.float32)
     canvas[..., :3] = bg
     canvas[..., 3] = 1.0
-    gc = np.array(lib2d.rgb("grass_dark"), np.float32)
+    gc = np.array(lib2d.rgb("grass3"), np.float32)
     for (x0, x1, base, above) in grids:
         for k in range(0, int(above // 160) + 2):
             yy = base - k * 160

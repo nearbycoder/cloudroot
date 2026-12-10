@@ -23,6 +23,7 @@ namespace Cloudroot.EditorTools
             SetupPlayer();
             SetupUrp();
             if (Directory.Exists("Assets/Resources/Sprites")) AssetDatabase.ImportAsset("Assets/Resources/Sprites", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+            PaperOverlay();
             var lib = BuildLibrary();
             SetupScene();
             AssetDatabase.SaveAssets();
@@ -31,6 +32,35 @@ namespace Cloudroot.EditorTools
         }
 
         static void Dir(string p) { if (!Directory.Exists(p)) Directory.CreateDirectory(p); }
+
+        /// <summary>UI paper texture derived from the Blender paper grain: light fibres as translucent white,
+        /// dark fibres as translucent plum, so it can sit over any panel colour.</summary>
+        static void PaperOverlay()
+        {
+            const string src = "Assets/Art/Textures/paper_grain.png", dst = "Assets/Resources/UI/paper_overlay.png";
+            if (!File.Exists(src)) return;
+            var g = new Texture2D(2, 2);
+            g.LoadImage(File.ReadAllBytes(src));
+            var px = g.GetPixels32();
+            var o = new Color32[px.Length];
+            for (int i = 0; i < px.Length; i++)
+            {
+                float v = px[i].r / 255f - 0.5f;
+                byte a = (byte)Mathf.Clamp(Mathf.Abs(v) * 1.3f * 255f, 0, 255);
+                o[i] = v > 0 ? new Color32(255, 255, 255, a) : new Color32(58, 53, 96, a);
+            }
+            var t = new Texture2D(g.width, g.height, TextureFormat.RGBA32, false);
+            t.SetPixels32(o); t.Apply();
+            Dir("Assets/Resources/UI");
+            File.WriteAllBytes(dst, t.EncodeToPNG());
+            AssetDatabase.ImportAsset(dst, ImportAssetOptions.ForceUpdate);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(dst);
+            if (ti != null)
+            {
+                ti.textureType = TextureImporterType.Default; ti.wrapMode = TextureWrapMode.Repeat; ti.mipmapEnabled = false;
+                ti.alphaIsTransparency = true; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.SaveAndReimport();
+            }
+        }
 
         public static void SetupPlayer()
         {
@@ -154,7 +184,10 @@ namespace Cloudroot.EditorTools
             lib.spriteBG = Mat("sprite_bg", "Cloudroot/SpriteBG");
             lib.ground = Mat("ground", "Cloudroot/Ground2D");
             lib.ghostIsland = Mat("ghost_island", "Cloudroot/GhostIsland");
-            lib.skySea = Mat("sky_sea", "Cloudroot/SkySea", m => { m.SetFloat("_Scale", 0.11f); m.SetFloat("_Parallax", 0.55f); });
+            lib.islandShadow = Mat("island_shadow", "Cloudroot/IslandShadow");
+            lib.skySea = Mat("sky_sea", "Cloudroot/SkySea", m => { m.SetFloat("_Scale", 6f); m.SetFloat("_Parallax", 0.55f); });
+            lib.paperGrain = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/paper_grain.png");
+            if (lib.paperGrain == null) Debug.LogWarning("[Setup] paper_grain.png missing; paper grain disabled");
             var dot = SoftDotAsset();
             lib.particle = Mat("particle", "Cloudroot/Particle", m => m.SetTexture("_MainTex", dot));
             lib.particleAdd = Mat("particle_add", "Cloudroot/ParticleAdd", m => m.SetTexture("_MainTex", dot));

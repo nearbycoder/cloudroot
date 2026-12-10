@@ -1,11 +1,11 @@
 Shader "Cloudroot/GhostIsland"
 {
-    // A purchasable island: a soft translucent cloud-silhouette with a dashed outline.
+    // A purchasable island: a translucent paper sheet with a dashed "cut here" line around it.
     Properties
     {
         _Tint ("Tint", Color) = (0.92,0.96,1,1)
         _Half ("Half size", Float) = 5.5
-        _Radius ("Corner radius", Float) = 1.9
+        _Chamfer ("Corner cut", Float) = 1.8
         _CliffH ("Cliff height", Float) = 1.5
         _Alpha ("Alpha", Range(0,1)) = 1
     }
@@ -21,8 +21,8 @@ Shader "Cloudroot/GhostIsland"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Noise2D.hlsl"
-            CBUFFER_START(UnityPerMaterial) half4 _Tint; float _Half, _Radius, _CliffH, _Alpha; CBUFFER_END
+            #include "Paper.hlsl"
+            CBUFFER_START(UnityPerMaterial) half4 _Tint; float _Half, _Chamfer, _CliffH, _Alpha; CBUFFER_END
             float4 _CR_Ambient;
             struct A { float4 pos : POSITION; float3 nrm : NORMAL; };
             struct V { float4 pos : SV_POSITION; float3 os : TEXCOORD0; float3 nrm : TEXCOORD1; };
@@ -33,15 +33,15 @@ Shader "Cloudroot/GhostIsland"
                 if (i.nrm.y > 0.5)
                 {
                     float2 p = i.os.xz;
-                    float sd = CR_SdRoundBox(p, _Half, _Radius);
-                    float sa = fwidth(sd) + 1e-4;
-                    float2 en = CR_RoundBoxNormal(p, _Half, _Radius);
-                    float along = abs(en.x) > 0.7 ? p.y : (abs(en.y) > 0.7 ? p.x : (p.x + p.y) * 0.7071);
-                    float dash = step(0.45, frac(along * 0.9 + _Time.y * 0.25));
-                    float edge = smoothstep(-0.32 - sa, -0.32 + sa, sd) * (1 - smoothstep(-0.14 - sa, -0.14 + sa, sd));
+                    float sd = CR_SdOct(p, _Half, _Chamfer);
+                    float2 en = CR_OctNormal(p, _Half, _Chamfer);
+                    float along = dot(p, float2(-en.y, en.x));
+                    float dash = step(0.5, frac(along * 1.6 + _Time.y * 0.35));
+                    float edge = CR_AA(sd + 0.34) * CR_AA(-0.2 - sd);
                     float n = CR_Fbm(p * 0.35 + _Time.y * 0.05);
-                    a = 0.16 + n * 0.10;
-                    a = lerp(a, 0.85, edge * dash);
+                    a = 0.18 + n * 0.08;
+                    a = lerp(a, 0.9, edge * dash);
+                    c *= CR_Grain(p * 1.3);
                 }
                 else
                 {

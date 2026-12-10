@@ -26,3 +26,4 @@ botruns/
 *.blend1
 __pycache__/
 blender/_build/
+game/.utmp/
