@@ -31,6 +31,17 @@ namespace Cloudroot
             }
         }
 
+        /// <summary>World point just above the top of the building's (trimmed) sprite, for interact prompts.</summary>
+        public Vector3 LabelAnchor
+        {
+            get
+            {
+                float h = sprite != null && sprite.sprite != null ? sprite.sprite.bounds.max.y * baseScale.y : def.size;
+                float front = model != null ? model.localPosition.z : 0f;
+                return transform.position + new Vector3(0, h + 0.4f, front);
+            }
+        }
+
         public bool Busy => queue.Count > 0;
         public RecipeDef Current => queue.Count > 0 ? Db.Recipes.Find(r => r.id == queue[0]) : null;
         public float CurrentFrac { get { var r = Current; return r == null ? 0 : Mathf.Clamp01(progress / RecipeTime(r)); } }

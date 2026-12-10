@@ -31,7 +31,7 @@
 .icon-xl { width: 96px; height: 96px; }
 
 /* buttons */
-.btn { background-color: #7BC74D; color: #FFFFFF; border-radius: 16px; border-width: 0; border-bottom-width: 6px; border-color: #4E9A30; padding: 8px 18px; font-size: 22px; -unity-font-style: bold; -unity-text-outline-width: 1.5px; -unity-text-outline-color: rgba(30,60,20,0.6); transition-property: scale, translate, background-color; transition-duration: 0.08s; align-items: center; justify-content: center; flex-direction: row; margin: 4px; }
+.btn { background-color: #7BC74D; color: #FFFFFF; border-radius: 16px; border-width: 0; border-bottom-width: 6px; border-color: #4E9A30; padding: 8px 18px; font-size: 22px; -unity-font-style: bold; -unity-text-outline-width: 1.5px; -unity-text-outline-color: rgba(30,60,20,0.6); -unity-text-align: middle-center; transition-property: scale, translate, background-color; transition-duration: 0.08s; align-items: center; justify-content: center; flex-direction: row; margin: 4px; }
 .btn:hover { background-color: #8FD65F; scale: 1.04 1.04; }
 .btn:active { translate: 0 3px; border-bottom-width: 3px; }
 .btn.gold { background-color: #FFC83D; border-color: #C8901A; color: #4A3210; -unity-text-outline-width: 0; }
