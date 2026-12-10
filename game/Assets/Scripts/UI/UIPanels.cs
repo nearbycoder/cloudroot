@@ -95,7 +95,7 @@ namespace Cloudroot
             L("raise the sky isles · gather · craft · bloom", "tagline", logoWrap);
             var btns = E("col center", titleBox, false);
             BuildTitleButtons(btns);
-            var foot = L("v1.0  ·  made with Unity + Blender  ·  sound by ElevenLabs  ·  github.com/nearbycoder/cloudroot", "t-tiny t-white", titleBox);
+            var foot = L($"v{Application.version}  ·  made with Unity + Blender  ·  sound by ElevenLabs  ·  github.com/nearbycoder/cloudroot", "t-tiny t-white", titleBox);
             foot.style.position = Position.Absolute; foot.style.bottom = 14;
         }
 

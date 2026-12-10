@@ -229,7 +229,9 @@ namespace Cloudroot
             glimPill.style.scale = new Scale(Vector3.one * (1f + glimPop * 0.08f));
             clockLabel.text = $"Day {g.dayNight.Day} · {g.dayNight.ClockLabel}";
             // skill badge
-            skillBadge.style.display = g.prog.skillPoints > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            // no badge once the whole tree is learned: leftover points have nothing to buy
+            bool anyLeft = g.prog.skillPoints > 0 && Db.SkillList.Exists(sk => !g.prog.Has(sk.id));
+            skillBadge.style.display = anyLeft ? DisplayStyle.Flex : DisplayStyle.None;
             skillBadge.text = g.prog.skillPoints.ToString();
             // objective
             var o = g.objectives.Current;
