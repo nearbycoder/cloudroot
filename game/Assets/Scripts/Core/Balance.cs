@@ -42,6 +42,7 @@ namespace Cloudroot
         public const float VaultInterestPerMin = 0.012f;  // of held glims
         public const int VaultBasePerMin = 6;
         public const int VaultCapPerMin = 250;
+        public const int StarOfferingCost = 600;          // Glims per star shard at the Star Shrine (late-game sink)
         public const float DroneHitInterval = 0.9f;
         public const int DroneDamage = 1;
 

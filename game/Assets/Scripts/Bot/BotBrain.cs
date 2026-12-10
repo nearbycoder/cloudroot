@@ -97,9 +97,17 @@ namespace Cloudroot
             if (b != null) foreach (var a in b.cost) Need(a.id, a.n);
             var tool = NextToolRecipe();
             if (tool != null) foreach (var a in tool.inputs) Need(a.id, a.n);
-            foreach (var w in Wisp.All) if (w) Need(w.item, w.count);
-            if (g.prog.Has("skyheart") && g.CountStructures("beacon") == 0) foreach (var a in Db.Structures["beacon"].cost) Need(a.id, a.n);
-            // expand shortfalls of craftable items into their raw ingredients (glass -> sand + coal, steel -> iron ore + ember core ...)
+            // a wish for a beacon material waits until the beacon is up (DeliverableWish): don't farm for it twice
+            foreach (var w in Wisp.All) if (w && BeaconReserve(w.item) == 0) Need(w.item, w.count);
+            if (BeaconPending()) foreach (var a in Db.Structures["beacon"].cost) Need(a.id, a.n);
+            Expand(n);
+            return n;
+        }
+
+        /// <summary>Expand shortfalls of craftable items into their raw ingredients (glass -> sand + coal, steel -> iron ore + ember core ...).</summary>
+        void Expand(Dictionary<string, int> n)
+        {
+            void Need(string id, int c) { n.TryGetValue(id, out int v); n[id] = v + c; }
             var open = new Queue<(string id, int depth)>();
             foreach (var id in n.Keys.ToList()) open.Enqueue((id, 0));
             var expanded = new HashSet<string>();
@@ -114,7 +122,6 @@ namespace Cloudroot
                 int times = Mathf.CeilToInt(shortfall / (float)Mathf.Max(1, r.outCount));
                 foreach (var a in r.inputs) { Need(a.id, a.n * times); open.Enqueue((a.id, depth + 1)); }
             }
-            return n;
         }
 
         float Weight(string item, Dictionary<string, int> needs)
@@ -125,8 +132,10 @@ namespace Cloudroot
             // biome-only materials (frost crystal, ember core, sand, glowcap ...) never show up on the home islands,
             // so a needed one is worth a trip: without this the bot farms meadow rocks forever and never tiers up
             if (have < need && ExpeditionItem(item)) w *= 3f;
-            if (item == "gold_ore") w += 2.5f;
-            if (item == "glim") w = 3f;
+            // Glims (and the gold that becomes Glims) only matter while there is land left to buy
+            bool glims = GlimsWanted();
+            if (item == "gold_ore" && glims) w += 2.5f;
+            if (item == "glim") w = glims ? 3f : 0.3f;
             if (item == "star_shard") w = 5f;
             if (item == "berry" && g.player.energy < g.player.MaxEnergy * 0.4f && g.inv.Get("berry") < 4) w += 2f;
             return w;
@@ -213,7 +222,7 @@ namespace Cloudroot
 
             // deliver wishes
             foreach (var w in Wisp.All)
-                if (w && g.inv.Get(w.item) >= w.count && !Black(w)) { SetTask(new Task { kind = Kind.Deliver, wisp = w, why = "wish" }); return; }
+                if (w && DeliverableWish(w) && !Black(w)) { SetTask(new Task { kind = Kind.Deliver, wisp = w, why = "wish" }); return; }
 
             // build
             var b = NextBuild();
@@ -226,8 +235,10 @@ namespace Cloudroot
             // a needed biome-only material (beacon parts, tool upgrades) beats routine crafting errands;
             // without this the late game turns into endless market/mint loops and the beacon never gets built
             if (task != null && task.kind == Kind.Harvest && task.trip && task.node != null && !task.node.dead && Time.time - task.started < 60f) return;
-            var tripNode = PickNode(out bool isTrip);
-            if (tripNode != null && isTrip) { SetTask(new Task { kind = Kind.Harvest, node = tripNode, trip = true, why = "trip " + tripNode.def.id }); return; }
+            // once the archipelago is complete the beacon is the only goal left: any trip beats chests and home chores
+            var bestNode = PickNode(out bool isTrip, out var bestTripNode);
+            var tripNode = isTrip ? bestNode : BeaconPending() && !GlimsWanted() ? bestTripNode : null;
+            if (tripNode != null) { SetTask(new Task { kind = Kind.Harvest, node = tripNode, trip = true, why = "trip " + tripNode.def.id }); return; }
 
             // crafting visits
             var visit = PickVisit();
@@ -240,7 +251,7 @@ namespace Cloudroot
 
             // harvest
             if (task != null && task.kind == Kind.Harvest && task.node != null && !task.node.dead && Time.time - task.started < 30f) return;
-            var node = PickNode(out _);
+            var node = PickNode(out _, out _);
             if (node != null) { SetTask(new Task { kind = Kind.Harvest, node = node, why = "harvest " + node.def.id }); return; }
             task = null;
         }
@@ -254,9 +265,9 @@ namespace Cloudroot
 
         bool Black(object o) => o != null && blacklist.ContainsKey(o);
 
-        ResourceNode PickNode(out bool bestTrip)
+        ResourceNode PickNode(out bool bestTrip, out ResourceNode tripNode)
         {
-            bestTrip = false;
+            bestTrip = false; tripNode = null; float tripU = 0;
             var needs = Needs();
             var p = g.player;
             Vector3 pp = p.transform.position;
@@ -274,13 +285,14 @@ namespace Cloudroot
                     value += d.chance * (d.min + d.max) * 0.5f * Weight(d.item, needs);
                     if (ExpeditionItem(d.item) && d.chance >= 0.25f) { needs.TryGetValue(d.item, out int nd); if (g.inv.Get(d.item) < nd) trip = true; }
                 }
-                if (n.def.id == "chest") value += 25f;
+                if (n.def.id == "chest") value += GlimsWanted() ? 25f : 3f;
                 value += n.def.xp * 0.15f;
                 float dist = (n.Pos - pp).magnitude;
                 // a needed biome-only material is worth the walk: once there, the whole island is full of it
                 float time = Mathf.Ceil(n.hp / (float)dmg) * Balance.SwingTime + dist / Balance.MoveSpeed * (trip ? 0.25f : 1.3f) + 0.5f;
                 float u = value / time;
                 if (u > bestU) { bestU = u; best = n; bestTrip = trip; }
+                if (trip && u > tripU) { tripU = u; tripNode = n; }
             }
             return best;
         }
@@ -289,14 +301,18 @@ namespace Cloudroot
         /// so a Mire full of mushrooms never grows another glowshroom until something is harvested).</summary>
         HashSet<Biome> FarmBiomes(Dictionary<string, int> needs)
         {
+            // per item: a live obsidian rock must not stop the Mire from being cleared for glowcaps
             var shortItems = new HashSet<string>();
             foreach (var kv in needs) if (ExpeditionItem(kv.Key) && g.inv.Get(kv.Key) < kv.Value) shortItems.Add(kv.Key);
             if (shortItems.Count == 0) return null;
-            bool Supplies(NodeDef d) => d.drops.Any(x => shortItems.Contains(x.item) && x.chance >= 0.25f);
+            static bool Supplies(NodeDef d, string item) => d.drops.Any(x => x.item == item && x.chance >= 0.25f);
             foreach (var n in g.world.nodes)
-                if (!n.dead && !Black(n) && n.island != null && n.island.ready && Supplies(n.def)) return null;
+                if (!n.dead && !Black(n) && n.island != null && n.island.ready) shortItems.RemoveWhere(item => Supplies(n.def, item));
+            if (shortItems.Count == 0) return null;
             var farm = new HashSet<Biome>();
-            foreach (var d in Db.Nodes.Values) if (Supplies(d)) foreach (var kv in d.weights) if (kv.Value > 0) farm.Add(kv.Key);
+            foreach (var d in Db.Nodes.Values)
+                if (shortItems.Any(item => Supplies(d, item)))
+                    foreach (var kv in d.weights) if (kv.Value > 0) farm.Add(kv.Key);
             return farm.Count > 0 ? farm : null;
         }
 
@@ -333,7 +349,8 @@ namespace Cloudroot
                 total += times;
                 return times;
             }
-            int NeedOf(string id) { needs.TryGetValue(id, out int v); return Mathf.Max(0, v - inv.Get(id)); }
+            // already-queued output counts as owned (Glim-funded offerings would otherwise be re-queued every visit)
+            int NeedOf(string id) { needs.TryGetValue(id, out int v); return Mathf.Max(0, v - inv.Get(id) - Queued(id)); }
             switch (s.def.id)
             {
                 case "kiln":
@@ -362,8 +379,17 @@ namespace Cloudroot
                     if (NeedOf("thread") > 0 || inv.Get("fiber") > 40) Q("thread", Mathf.Max(NeedOf("thread"), (inv.Get("fiber") - 30) / 3));
                     break;
                 case "star_shrine":
-                    if (inv.Get("star_shard") >= 2 + NeedOf("star_shard") + 2) Q("skill_point", 1);
+                {
+                    // shards the beacon / Star Pick still need stay in the bag; skill points only while a skill is left to learn
+                    needs.TryGetValue("star_shard", out int shardNeed);
+                    bool skillsLeft = g.prog.skillPoints == 0 && Db.SkillList.Any(k => !g.prog.Has(k.id));
+                    if (skillsLeft && inv.Get("star_shard") >= shardNeed + 2) Q("skill_point", (inv.Get("star_shard") - shardNeed) / 2);
+                    // Starlight Offering: spare Glims buy the shards that wishes didn't drop (never the next island's Glims)
+                    int spare = inv.Get("glim") - (GlimsWanted() ? NextIslandCost() : 0);
+                    int shardsWanted = NeedOf("star_shard") + (skillsLeft && !GlimsWanted() ? 2 : 0);
+                    if (shardsWanted > 0 && spare >= Balance.StarOfferingCost) Q("star_shard", Mathf.Min(shardsWanted, spare / Balance.StarOfferingCost));
                     break;
+                }
                 case "market":
                     if (!GlimsWanted()) break;
                     foreach (var kv in inv.All().ToList())
@@ -378,6 +404,17 @@ namespace Cloudroot
             return total;
         }
 
+        static int Queued(string output)
+        {
+            int c = 0;
+            foreach (var st in Structure.All)
+            {
+                if (!st) continue;
+                foreach (var id in st.queue) { var r = Db.Recipes.Find(x => x.id == id); if (r != null && r.output == output) c += r.outCount; }
+            }
+            return c;
+        }
+
         int Reserve(string id)
         {
             int r = 0;
@@ -388,7 +425,42 @@ namespace Cloudroot
         }
 
         /// <summary>Is there still land to buy? Once the archipelago is complete, Glims have no use and minting/selling is busywork.</summary>
-        bool GlimsWanted() => g.world.islands.Cast<Island>().Any(i => i != null && !i.owned);
+        bool GlimsWanted()
+        {
+            if (glimsFrame != Time.frameCount) { glimsFrame = Time.frameCount; glimsWanted = g.world.islands.Cast<Island>().Any(i => i != null && !i.owned); }
+            return glimsWanted;
+        }
+        bool glimsWanted; int glimsFrame = -1;
+
+        int NextIslandCost()
+        {
+            int best = int.MaxValue;
+            foreach (var isl in g.world.islands) if (g.world.IsPurchasable(isl)) best = Mathf.Min(best, g.IslandCost(isl));
+            return best == int.MaxValue ? 0 : best;
+        }
+
+        /// <summary>The Skyheart Beacon is unlocked but not built yet: its materials are spoken for.</summary>
+        bool BeaconPending() => g.prog.Has("skyheart") && g.CountStructures("beacon") == 0;
+
+        /// <summary>How many of an item the pending beacon still claims, raw ingredients included
+        /// (a wish for 4 ember cores must not eat the cores the beacon's steel needs).</summary>
+        int BeaconReserve(string item)
+        {
+            if (!BeaconPending()) return 0;
+            if (beaconFrame != Time.frameCount)
+            {
+                beaconFrame = Time.frameCount;
+                beaconNeeds.Clear();
+                foreach (var a in Db.Structures["beacon"].cost) beaconNeeds[a.id] = a.n;
+                Expand(beaconNeeds);
+            }
+            beaconNeeds.TryGetValue(item, out int v);
+            return v;
+        }
+        readonly Dictionary<string, int> beaconNeeds = new Dictionary<string, int>(); int beaconFrame = -1;
+
+        /// <summary>Wisps pay in Glims and XP, but must not eat the beacon's glowcaps (long4 lost 26 that way).</summary>
+        bool DeliverableWish(Wisp w) => g.inv.Get(w.item) - w.count >= BeaconReserve(w.item);
 
         int SellKeep(string id, Dictionary<string, int> needs)
         {

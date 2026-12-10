@@ -231,6 +231,9 @@ namespace Cloudroot
             Recipe("cookpot", "stew", 1, 4f, 3, A("mushroom", 2), A("berry", 1));
             Recipe("loom", "thread", 1, 2.5f, 1, A("fiber", 3));
             var sp = Recipe("star_shrine", "skill_point", 1, 6f, 25, A("star_shard", 2)); sp.isSkillPoint = true;
+            // Starlight Offering: the late-game Glim sink. Once the archipelago is bought, Glims pile up with nothing
+            // to buy; star shards are the one material you can't farm (wishes and lucky drops only).
+            Recipe("star_shrine", "star_shard", 1, 8f, 10, A("glim", Balance.StarOfferingCost));
 
             // ---------------- Skills ----------------
             Skill("sturdy_swing", "Sturdy Swing", SkillBranch.Gathering, 1, "tool_iron", "+1 damage on every hit.");
