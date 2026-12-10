@@ -74,6 +74,16 @@ namespace Cloudroot.Tests
         }
 
         [Test]
+        public void GlimPurchasesCantBeResoldAtAProfit()
+        {
+            // Glim-funded recipes (Starlight Offering) are a sink: even with Tycoon (+50% market prices) they never pay back
+            foreach (var r in Db.Recipes)
+                foreach (var a in r.inputs)
+                    if (a.id == "glim" && Db.Items.TryGetValue(r.output, out var item))
+                        Assert.Greater(a.n, item.value * 1.5f * r.outCount, r.id);
+        }
+
+        [Test]
         public void CurvesIncrease()
         {
             for (int i = 1; i < 40; i++) Assert.Greater(Balance.XpToNext(i + 1), Balance.XpToNext(i));
