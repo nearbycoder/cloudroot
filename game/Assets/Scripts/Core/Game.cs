@@ -76,7 +76,7 @@ namespace Cloudroot
             dayNight = gameObject.AddComponent<DayNight>();
             dayNight.Init();
             dayNight.NightBegan += () => { if (state == GameState.Playing) { ui?.Toast("Night falls… gloomlings stir in the far isles.", new Color(0.7f, 0.75f, 1f)); Sfx.Music("music_night"); Log("night"); } };
-            dayNight.DayBegan += () => { if (state == GameState.Playing) { ui?.Toast($"Day {dayNight.Day} — good morning, Sprig!", new Color(1f, 0.9f, 0.6f)); Sfx.Music("music_day"); Sfx.Play("day_start"); } };
+            dayNight.DayBegan += () => { if (state == GameState.Playing) { ui?.Toast($"Day {dayNight.DisplayDay} — good morning, Sprig!", new Color(1f, 0.9f, 0.6f)); Sfx.Music("music_day"); Sfx.Play("day_start"); } };
 
             var wgo = new GameObject("World");
             wgo.transform.SetParent(transform, false);

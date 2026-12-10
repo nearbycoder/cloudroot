@@ -13,6 +13,8 @@ namespace Cloudroot
         Key[] keys;
 
         public bool IsNight => time01 >= Balance.NightStart && time01 < Balance.NightEnd;
+        /// <summary>The day the player sees: a new day starts when night ends (dawn), not when the cycle wraps.</summary>
+        public int DisplayDay => time01 >= Balance.NightEnd ? Day + 1 : Day;
         public float Darkness { get; private set; }
         public Color Ambient { get; private set; } = Color.white;
         public int Day { get; private set; } = 1;

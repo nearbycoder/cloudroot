@@ -227,7 +227,7 @@ namespace Cloudroot
             glimLabel.text = shownGlims.ToString("N0");
             glimPop = Mathf.Max(0, glimPop - Time.unscaledDeltaTime * 4f);
             glimPill.style.scale = new Scale(Vector3.one * (1f + glimPop * 0.08f));
-            clockLabel.text = $"Day {g.dayNight.Day} · {g.dayNight.ClockLabel}";
+            clockLabel.text = $"Day {g.dayNight.DisplayDay} · {g.dayNight.ClockLabel}";
             // skill badge
             // no badge once the whole tree is learned: leftover points have nothing to buy
             bool anyLeft = g.prog.skillPoints > 0 && Db.SkillList.Exists(sk => !g.prog.Has(sk.id));
