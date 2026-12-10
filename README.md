@@ -4,6 +4,8 @@
 
 <p align="center"><i>A cozy gather–craft–expand game about raising a sky archipelago out of the clouds.</i></p>
 
+<p align="center"><b><a href="https://nearbycoder.github.io/cloudroot/">Website</a> · <a href="https://github.com/nearbycoder/cloudroot/releases/latest">Download</a></b></p>
+
 You are **Sprig**, a tiny sprout-spirit who wakes on the last floating island above an endless sea of
 clouds. Chop trees, crack rocks and crystals, fire up a Kiln, press **Glims** at the Mint, and spend
 them to call new islands up out of the clouds. Every island you raise has its own biome and its own
@@ -35,8 +37,8 @@ level up → unlock). The world, characters, art, audio and code are all its own
 
 ## Download
 
-Grab the latest build for **macOS, Windows, Linux or Android (APK)** from
-[Releases](../../releases). The builds are unsigned:
+Grab the latest build for **macOS, Windows, Linux or Android (APK)** from the
+[website](https://nearbycoder.github.io/cloudroot/#download) or [Releases](../../releases). The builds are unsigned:
 
 - **macOS**: right-click `Cloudroot.app` → *Open* the first time.
 - **Windows**: SmartScreen → *More info* → *Run anyway*.
@@ -121,9 +123,18 @@ game/                 Unity project
   Assets/Art/Shaders  2D sprite, ground/cliff, sky-sea and particle shaders
   Assets/Resources/   sprites (generated), audio (generated), fonts
 blender/sprites/      procedural 2D sprite library (Python, Blender)
-tools/                unity.sh · bot.sh · gen_audio.py
+tools/                unity.sh · bot.sh · gen_audio.py · release.sh · site_assets.sh
+site/                 the website (GitHub Pages, published by .github/workflows/site.yml)
 docs/                 DESIGN.md · ITERATIONS.md · art/
 ```
+
+## The website
+
+[nearbycoder.github.io/cloudroot](https://nearbycoder.github.io/cloudroot/) is the plain HTML, CSS and
+JavaScript in `site/`, and it is published to GitHub Pages whenever `site/` changes on `main`. Its
+sprites, screenshots, fonts, music and sound effects are copied from the game by `tools/site_assets.sh`,
+which also runs `tools/site_paper.mjs` to cut the paper islands, sky strips and torn edges. The download
+buttons point at `releases/latest/download/…`, so a new release needs no website change.
 
 ## License
 

@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en" data-time="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudroot: a free cut-paper game about raising islands out of the clouds</title>
+<meta name="description" content="You are Sprig, a sprout-spirit on the last island above a sea of clouds. Gather, craft and press Glims to raise 24 islands across five biomes, then light the Skyheart Beacon. Free and open source for Mac, Windows, Linux and Android.">
+<meta name="theme-color" content="#8CCFE6">
+<meta property="og:title" content="Cloudroot">
+<meta property="og:description" content="Raise the sky isles. Gather, craft, bloom. A free cut-paper game for Mac, Windows, Linux and Android.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nearbycoder.github.io/cloudroot/">
+<meta property="og:image" content="https://nearbycoder.github.io/cloudroot/img/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" href="fonts/Fredoka-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+  // Night mode follows the visitor's choice, then their system. Set before paint so there's no flash.
+  (function () { var t; try { t = localStorage.getItem('cloudroot-time'); } catch (e) {}
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
+    document.documentElement.dataset.time = t; document.documentElement.classList.add('js'); })();
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to the page</a>
+<div class="sky" aria-hidden="true"><i class="day"></i><i class="night"></i></div>
+
+<!-- A HUD like the game's: your level fills as you scroll, the goal follows the section you're reading. -->
+<div class="hud" id="hud">
+  <a class="lv" href="#top" aria-label="Back to the top"><b id="lv">1</b></a>
+  <div class="xp" aria-hidden="true"><i id="xp"></i></div>
+  <p class="goal" id="goal" aria-live="polite"><b>Chop a tree</b><span>Walk up to a tree and hold Space</span></p>
+  <p class="glims" aria-label="Glims"><img src="img/s/item_glim.webp" width="256" height="256" alt=""><b id="glims">0</b></p>
+  <button class="clock" id="clock" type="button" aria-label="Switch between day and night"><span class="sun"></span><span class="moon"></span></button>
+  <a class="btn small" href="#download">Download</a>
+</div>
+
+<header class="hero" id="top">
+  <nav class="topnav" aria-label="Main">
+    <a href="#loop">The loop</a><a href="#islands">Islands</a><a href="#build">Build</a><a href="#skills">Skills</a><a href="#night">Night</a><a href="#download">Download</a>
+    <a class="gh" href="https://github.com/nearbycoder/cloudroot">GitHub</a>
+    <button class="clock" type="button" data-clock aria-label="Switch between day and night"><span class="sun"></span><span class="moon"></span></button>
+  </nav>
+
+  <img class="cloud c1" src="img/s/cloud_a.webp" width="632" height="193" alt="" aria-hidden="true">
+  <img class="cloud c2" src="img/s/cloud_b.webp" width="504" height="166" alt="" aria-hidden="true">
+  <img class="cloud c3" src="img/s/cloud_c.webp" width="368" height="125" alt="" aria-hidden="true">
+  <img class="bird b1" src="img/s/bird_a.webp" width="94" height="72" alt="" aria-hidden="true">
+  <img class="bird b2" src="img/s/bird_b.webp" width="94" height="72" alt="" aria-hidden="true">
+
+  <div class="hero-in">
+    <div class="title">
+      <h1 class="logo"><span>Cl<span class="sprout">o<img src="img/s/sprig_leaf.webp" width="114" height="86" alt=""></span>udroot</span></h1>
+      <p class="tag">Raise the sky isles. Gather, craft, bloom.</p>
+      <p class="lede">You are <b>Sprig</b>, a tiny sprout-spirit who wakes on the last floating island above an endless sea of clouds. Chop, mine and craft, press shiny <b>Glims</b> at the Mint, and call island after island up out of the clouds, until the whole sky archipelago is back and the <b>Skyheart Beacon</b> shines again.</p>
+      <div class="go">
+        <a class="btn big" id="get" href="#download">Download it free</a>
+        <a class="btn blue big" href="#islands">Meet the islands</a>
+      </div>
+      <ul class="plats" aria-label="Available for">
+        <li>Mac</li><li>Windows</li><li>Linux</li><li>Android</li><li class="soon">iPhone soon</li>
+      </ul>
+      <button class="listen" id="listen" type="button" aria-pressed="false"><i aria-hidden="true"></i><span>Play the title theme</span></button>
+    </div>
+
+    <!-- The hero island. The tree, rocks and bushes are buttons: click them and they drop loot like in the game. -->
+    <div class="stage" id="stage">
+      <img class="far f1" src="img/isle-frost.svg" width="268" height="310" alt="" aria-hidden="true">
+      <img class="far f2" src="img/isle-ember.svg" width="268" height="310" alt="" aria-hidden="true">
+      <div class="home unfold">
+        <img class="isle" src="img/isle-meadow.svg" width="268" height="310" alt="Sprig's home island: a cut-paper octagon of grass with crossing paths, clay cliffs and a plum keel">
+        <img class="prop kiln" src="img/s/kiln.webp" width="369" height="359" alt="A brick kiln">
+        <button class="node n-tree" type="button" data-loot="item_wood:Wood:2-3" aria-label="Chop the oak tree"><img src="img/s/tree_oak.webp" width="270" height="328" alt=""></button>
+        <button class="node n-tree2" type="button" data-loot="item_wood:Wood:2-3" aria-label="Chop the other oak tree"><img src="img/s/tree_oak_b.webp" width="224" height="340" alt=""></button>
+        <button class="node n-gold" type="button" data-loot="item_gold_ore:Gold Ore:2-3" aria-label="Mine the gold rock"><img src="img/s/rock_gold.webp" width="177" height="142" alt=""></button>
+        <button class="node n-berry" type="button" data-loot="item_berry:Berry:2-3" aria-label="Pick the berry bush"><img src="img/s/bush_berry.webp" width="204" height="124" alt=""></button>
+        <button class="node n-flowers" type="button" data-loot="item_petal:Petal:1-2" aria-label="Pick the wildflowers"><img src="img/s/flowers.webp" width="158" height="110" alt=""></button>
+        <img class="prop sprig" src="img/s/portrait_sprig.webp" width="256" height="256" alt="Sprig, a round cream-coloured sprout-spirit with a two-leaf sprout">
+        <img class="prop wisp" src="img/s/wisp.webp" width="162" height="172" alt="A wisp">
+      </div>
+      <p class="hint" id="hint">Psst. Click the tree.</p>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ================================================================ the loop -->
+<section class="sheet-wrap" id="loop" data-goal="Build a Kiln|Open Build (B) and place a Kiln">
+  <span class="tape t1" aria-hidden="true"></span><span class="tape t2" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">The loop</p>
+    <h2>Harvest. Craft. Raise the sky.</h2>
+    <p>Cloudroot is a cozy gather–craft–expand game. Every swing turns into materials, every material turns into something better, and every Glim you press pulls more land up out of the clouds. Then you do it again, bigger.</p>
+  </div>
+  <ol class="steps">
+    <li class="rv"><div class="art"><img src="img/s/tree_oak.webp" width="270" height="328" alt="" loading="lazy"><img class="mini" src="img/s/item_wood.webp" width="256" height="256" alt="" loading="lazy"></div>
+      <h3>Harvest</h3><p>Chop trees, crack rocks and crystals, and pick bushes and flowers. Every swing costs a little energy, so snack on berries, jam and stew.</p></li>
+    <li class="rv"><div class="art"><img src="img/s/kiln.webp" width="369" height="359" alt="" loading="lazy"><img class="mini" src="img/s/item_brick.webp" width="256" height="256" alt="" loading="lazy"></div>
+      <h3>Craft</h3><p>Fire bricks, smelt ingots and bake glass in the Kiln. Spin thread, cook food and forge gears and steel. Queue it up and keep exploring.</p></li>
+    <li class="rv"><div class="art"><img src="img/s/mint.webp" width="334" height="305" alt="" loading="lazy"><img class="mini" src="img/s/item_glim.webp" width="256" height="256" alt="" loading="lazy"></div>
+      <h3>Press Glims</h3><p>Smelt gold ore into ingots and press them into Glims at the Mint. Sell your spare goods at the Market for more.</p></li>
+    <li class="rv"><div class="art"><img src="img/s/icon_island_frost.webp" width="256" height="256" alt="" loading="lazy"></div>
+      <h3>Raise islands</h3><p>Spend Glims to call a new island up from the clouds. It unfolds like a pop-up book, a rope bridge snaps across, and it's full of fresh things to gather.</p></li>
+    <li class="rv"><div class="art"><img src="img/s/ui_star.webp" width="256" height="256" alt="" loading="lazy"></div>
+      <h3>Level up</h3><p>Harvesting, crafting and raising islands all earn XP. Every level is a skill point to spend across four skill branches.</p></li>
+  </ol>
+
+  <div class="chain rv" aria-label="How gold becomes land">
+    <p class="chain-title">Where Glims come from</p>
+    <ol>
+      <li><img src="img/s/rock_gold.webp" width="177" height="142" alt="" loading="lazy"><span>Gold Rock</span></li>
+      <li><img src="img/s/item_gold_ore.webp" width="256" height="256" alt="" loading="lazy"><span>2 Gold Ore</span></li>
+      <li class="via"><img src="img/s/kiln.webp" width="369" height="359" alt="" loading="lazy"><span>Kiln, + 1 Coal</span></li>
+      <li><img src="img/s/item_gold_ingot.webp" width="256" height="256" alt="" loading="lazy"><span>Gold Ingot</span></li>
+      <li class="via"><img src="img/s/mint.webp" width="334" height="305" alt="" loading="lazy"><span>Mint</span></li>
+      <li><img src="img/s/item_glim.webp" width="256" height="256" alt="" loading="lazy"><span>6 Glims</span></li>
+      <li class="end"><img src="img/s/icon_island_meadow.webp" width="256" height="256" alt="" loading="lazy"><span>A new island</span></li>
+    </ol>
+  </div>
+</div>
+</section>
+
+<!-- ================================================================ the sky map -->
+<section class="sky-sec" id="islands" data-goal="Discover a new biome|Outer islands hold frost, dunes, mire and embers">
+  <div class="head light">
+    <p class="kicker">The archipelago</p>
+    <h2>Twenty-four islands. Five biomes.</h2>
+    <p>Home is the Meadow island in the middle of the sky. Every island you raise has to touch one you already own, and each costs a little more than the last. The farther out you go, the stranger the land gets. Pick an island on the Sky Map.</p>
+  </div>
+  <div class="atlas">
+    <div class="map-card rv">
+      <p class="map-title">Sky Map</p>
+      <div class="map" id="map" role="group" aria-label="Sky Map: choose a biome"></div>
+      <ul class="legend" aria-hidden="true">
+        <li class="frost">Frostpeak · 5</li><li class="dunes">Dunes · 3</li><li class="mire">Mire · 5</li><li class="ember">Emberfall · 3</li><li class="meadow">Meadow · 8 + home</li>
+      </ul>
+    </div>
+    <div class="biomes" id="biomes">
+      <article class="biome rv" data-biome="meadow">
+        <figure><img src="img/biomes/meadow.webp" width="720" height="360" alt="The Meadow home island with a Mint, Workbench, Loom, Kiln and Cookpot" loading="lazy"></figure>
+        <div class="bio">
+          <p class="where">The middle of the sky · home + 8 islands</p>
+          <h3>Meadow</h3>
+          <p class="blurb">Green and gentle. Oaks, boulders and berry bushes, with coal, iron and gold rocks for your first bricks, ingots and Glims.</p>
+          <p class="lbl">Grows here</p>
+          <ul class="nodes"><li><img src="img/s/tree_oak.webp" width="270" height="328" alt="" loading="lazy">Oak Tree</li><li><img src="img/s/rock_boulder.webp" width="210" height="133" alt="" loading="lazy">Boulder</li><li><img src="img/s/rock_coal.webp" width="183" height="120" alt="" loading="lazy">Coal Rock</li><li><img src="img/s/rock_iron.webp" width="175" height="139" alt="" loading="lazy">Iron Rock</li><li><img src="img/s/rock_gold.webp" width="177" height="142" alt="" loading="lazy">Gold Rock</li><li><img src="img/s/bush_berry.webp" width="204" height="124" alt="" loading="lazy">Berry Bush</li><li><img src="img/s/flowers.webp" width="158" height="110" alt="" loading="lazy">Wildflowers</li></ul>
+          <p class="lbl">Gather</p>
+          <ul class="items"><li><img src="img/s/item_wood.webp" width="256" height="256" alt="" loading="lazy">Wood</li><li><img src="img/s/item_stone.webp" width="256" height="256" alt="" loading="lazy">Stone</li><li><img src="img/s/item_coal.webp" width="256" height="256" alt="" loading="lazy">Coal</li><li><img src="img/s/item_fiber.webp" width="256" height="256" alt="" loading="lazy">Fiber</li><li><img src="img/s/item_berry.webp" width="256" height="256" alt="" loading="lazy">Berry</li><li><img src="img/s/item_petal.webp" width="256" height="256" alt="" loading="lazy">Petal</li><li><img src="img/s/item_iron_ore.webp" width="256" height="256" alt="" loading="lazy">Iron Ore</li><li><img src="img/s/item_gold_ore.webp" width="256" height="256" alt="" loading="lazy">Gold Ore</li></ul>
+        </div>
+      </article>
+      <article class="biome rv" data-biome="frost">
+        <figure><img src="img/biomes/frost.webp" width="720" height="360" alt="Frostpeak: a snowy island with ice rocks and frost pines, joined to the Meadow by a rope bridge" loading="lazy"></figure>
+        <div class="bio">
+          <p class="where">North · 5 islands</p>
+          <h3>Frostpeak</h3>
+          <p class="blurb">Frost crystals and iron glitter in the snow. Forever-cold crystals forge the Frost Pick and raise the Star Shrine.</p>
+          <p class="lbl">Grows here</p>
+          <ul class="nodes"><li><img src="img/s/pine_frost.webp" width="220" height="386" alt="" loading="lazy">Frost Pine</li><li><img src="img/s/rock_ice.webp" width="175" height="129" alt="" loading="lazy">Ice Rock</li><li><img src="img/s/crystal_frost.webp" width="218" height="208" alt="" loading="lazy">Frost Crystal</li><li><img src="img/s/rock_iron.webp" width="175" height="139" alt="" loading="lazy">Iron Rock</li><li><img src="img/s/rock_coal.webp" width="183" height="120" alt="" loading="lazy">Coal Rock</li></ul>
+          <p class="lbl">Gather</p>
+          <ul class="items"><li><img src="img/s/item_frost_crystal.webp" width="256" height="256" alt="" loading="lazy">Frost Crystal</li><li><img src="img/s/item_iron_ore.webp" width="256" height="256" alt="" loading="lazy">Iron Ore</li><li><img src="img/s/item_wood.webp" width="256" height="256" alt="" loading="lazy">Wood</li><li><img src="img/s/item_stone.webp" width="256" height="256" alt="" loading="lazy">Stone</li><li><img src="img/s/item_coal.webp" width="256" height="256" alt="" loading="lazy">Coal</li></ul>
+        </div>
+      </article>
+      <article class="biome rv" data-biome="dunes">
+        <figure><img src="img/biomes/dunes.webp" width="720" height="360" alt="Sunscorch Dunes: a sandy island with cacti, sunblooms and a treasure chest" loading="lazy"></figure>
+        <div class="bio">
+          <p class="where">East · 3 islands</p>
+          <h3>Sunscorch Dunes</h3>
+          <p class="blurb">Gold and sand bake under a sunny sky. Sand bakes into glass, sandstone hides gold, and tangy sunfruit restores energy and a heart.</p>
+          <p class="lbl">Grows here</p>
+          <ul class="nodes"><li><img src="img/s/cactus.webp" width="137" height="208" alt="" loading="lazy">Cactus</li><li><img src="img/s/rock_sandstone.webp" width="200" height="118" alt="" loading="lazy">Sandstone</li><li><img src="img/s/sunbloom.webp" width="142" height="186" alt="" loading="lazy">Sunbloom</li><li><img src="img/s/rock_gold.webp" width="177" height="142" alt="" loading="lazy">Gold Rock</li></ul>
+          <p class="lbl">Gather</p>
+          <ul class="items"><li><img src="img/s/item_sand.webp" width="256" height="256" alt="" loading="lazy">Sand</li><li><img src="img/s/item_sunfruit.webp" width="256" height="256" alt="" loading="lazy">Sunfruit</li><li><img src="img/s/item_gold_ore.webp" width="256" height="256" alt="" loading="lazy">Gold Ore</li><li><img src="img/s/item_fiber.webp" width="256" height="256" alt="" loading="lazy">Fiber</li></ul>
+        </div>
+      </article>
+      <article class="biome rv" data-biome="mire">
+        <figure><img src="img/biomes/mire.webp" width="720" height="360" alt="Glowshroom Mire: a dark green island with purple paths, giant mushrooms, glowshrooms and reeds" loading="lazy"></figure>
+        <div class="bio">
+          <p class="where">South · 5 islands</p>
+          <h3>Glowshroom Mire</h3>
+          <p class="blurb">Glowing mushrooms and squishy clay. Mushrooms cook into hearty Mire Stew, clay fires into two bricks at once, and glowcaps light the Beacon.</p>
+          <p class="lbl">Grows here</p>
+          <ul class="nodes"><li><img src="img/s/mushroom_giant.webp" width="191" height="202" alt="" loading="lazy">Giant Mushroom</li><li><img src="img/s/glowshroom.webp" width="189" height="150" alt="" loading="lazy">Glowshroom</li><li><img src="img/s/clay_mound.webp" width="187" height="99" alt="" loading="lazy">Clay Mound</li><li><img src="img/s/reeds.webp" width="161" height="182" alt="" loading="lazy">Bog Reeds</li><li><img src="img/s/bush_berry.webp" width="204" height="124" alt="" loading="lazy">Berry Bush</li></ul>
+          <p class="lbl">Gather</p>
+          <ul class="items"><li><img src="img/s/item_mushroom.webp" width="256" height="256" alt="" loading="lazy">Mushroom</li><li><img src="img/s/item_glowcap.webp" width="256" height="256" alt="" loading="lazy">Glowcap</li><li><img src="img/s/item_clay.webp" width="256" height="256" alt="" loading="lazy">Clay</li><li><img src="img/s/item_fiber.webp" width="256" height="256" alt="" loading="lazy">Fiber</li></ul>
+        </div>
+      </article>
+      <article class="biome rv" data-biome="ember">
+        <figure><img src="img/biomes/ember.webp" width="720" height="360" alt="Emberfall: a charcoal island cracked with lava, with charred trees, obsidian and ember vents" loading="lazy"></figure>
+        <div class="bio">
+          <p class="where">West · 3 islands</p>
+          <h3>Emberfall</h3>
+          <p class="blurb">Obsidian and ember cores. Handle with care! Ember cores forge steel, and razor-sharp obsidian makes the Obsidian Pick.</p>
+          <p class="lbl">Grows here</p>
+          <ul class="nodes"><li><img src="img/s/tree_charred.webp" width="230" height="323" alt="" loading="lazy">Charred Tree</li><li><img src="img/s/rock_obsidian.webp" width="195" height="185" alt="" loading="lazy">Obsidian</li><li><img src="img/s/ember_vent.webp" width="192" height="202" alt="" loading="lazy">Ember Vent</li><li><img src="img/s/rock_iron.webp" width="175" height="139" alt="" loading="lazy">Iron Rock</li></ul>
+          <p class="lbl">Gather</p>
+          <ul class="items"><li><img src="img/s/item_obsidian.webp" width="256" height="256" alt="" loading="lazy">Obsidian</li><li><img src="img/s/item_ember_core.webp" width="256" height="256" alt="" loading="lazy">Ember Core</li><li><img src="img/s/item_iron_ore.webp" width="256" height="256" alt="" loading="lazy">Iron Ore</li><li><img src="img/s/item_coal.webp" width="256" height="256" alt="" loading="lazy">Coal</li></ul>
+        </div>
+      </article>
+    </div>
+  </div>
+  <div class="rare rv">
+    <p><img src="img/s/glim_crystal.webp" width="219" height="206" alt="" loading="lazy"><span><b>Glim Crystals</b> sprout on any island and shatter into Glims.</span></p>
+    <p><img src="img/s/chest.webp" width="166" height="120" alt="" loading="lazy"><span><b>Treasure Chests</b> wash up now and then, stuffed with Glims.</span></p>
+    <p><img src="img/s/item_star_shard.webp" width="256" height="256" alt="" loading="lazy"><span><b>Star Shards</b> fall rarely. Save them for skills and the Beacon.</span></p>
+  </div>
+</section>
+
+<!-- ================================================================ structures -->
+<section class="sheet-wrap kraft" id="build" data-goal="Build a Mint|The Mint presses gold into Glims">
+  <span class="tape t1" aria-hidden="true"></span><span class="tape t3" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">Build</p>
+    <h2>Eleven buildings for a home in the sky</h2>
+    <p>Place them on any island you own. The Kiln and the Mint are ready from the start; the rest unlock through the skill tree. Every one of them is a stepped, stacked, cut-paper model.</p>
+  </div>
+  <ul class="builds">
+    <li class="rv"><img src="img/s/kiln.webp" width="369" height="359" alt="" loading="lazy"><div><h3>Kiln</h3><p>Smelts ore, fires bricks and bakes glass.</p><p class="cost"><i><img src="img/s/item_stone.webp" width="256" height="256" alt="Stone" loading="lazy">10</i><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">4</i></p><p class="unlock">Ready from the start</p></div></li>
+    <li class="rv"><img src="img/s/mint.webp" width="334" height="305" alt="" loading="lazy"><div><h3>Mint</h3><p>Presses gold ingots into shiny Glims, six at a time.</p><p class="cost"><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">5</i><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">6</i></p><p class="unlock">Ready from the start</p></div></li>
+    <li class="rv"><img src="img/s/workbench.webp" width="336" height="264" alt="" loading="lazy"><div><h3>Workbench</h3><p>Crafts better picks, gears and steel.</p><p class="cost"><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">15</i><i><img src="img/s/item_stone.webp" width="256" height="256" alt="Stone" loading="lazy">6</i></p><p class="unlock ind">Smithing · Industry</p></div></li>
+    <li class="rv"><img src="img/s/cookpot.webp" width="326" height="288" alt="" loading="lazy"><div><h3>Cookpot</h3><p>Cooks Berry Jam and Mire Stew for big energy.</p><p class="cost"><i><img src="img/s/item_stone.webp" width="256" height="256" alt="Stone" loading="lazy">8</i><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">3</i></p><p class="unlock gat">Hearthcraft · Gathering</p></div></li>
+    <li class="rv"><img src="img/s/loom.webp" width="358" height="318" alt="" loading="lazy"><div><h3>Loom</h3><p>Spins plant fiber into thread.</p><p class="cost"><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">12</i><i><img src="img/s/item_fiber.webp" width="256" height="256" alt="Fiber" loading="lazy">8</i></p><p class="unlock ind">Weaving · Industry</p></div></li>
+    <li class="rv"><img src="img/s/market.webp" width="361" height="409" alt="" loading="lazy"><div><h3>Market</h3><p>Sells anything in your bag for Glims.</p><p class="cost"><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">20</i><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">8</i><i><img src="img/s/item_thread.webp" width="256" height="256" alt="Thread" loading="lazy">4</i></p><p class="unlock com">Trading · Commerce</p></div></li>
+    <li class="rv"><img src="img/s/lantern.webp" width="163" height="283" alt="" loading="lazy"><div><h3>Lantern</h3><p>Lights the night and keeps gloomlings away.</p><p class="cost"><i><img src="img/s/item_wood.webp" width="256" height="256" alt="Wood" loading="lazy">3</i><i><img src="img/s/item_coal.webp" width="256" height="256" alt="Coal" loading="lazy">2</i></p><p class="unlock arc">Lantern Lore · Arcana</p></div></li>
+    <li class="rv"><img src="img/s/drone_hut.webp" width="305" height="340" alt="" loading="lazy"><div><h3>Drone Hut</h3><p>Home to a little drone that harvests for you.</p><p class="cost"><i><img src="img/s/item_iron_ingot.webp" width="256" height="256" alt="Iron Ingot" loading="lazy">5</i><i><img src="img/s/item_gear.webp" width="256" height="256" alt="Gear" loading="lazy">2</i><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">6</i></p><p class="unlock ind">Automation · Industry</p></div></li>
+    <li class="rv"><img src="img/s/vault.webp" width="336" height="315" alt="" loading="lazy"><div><h3>Vault</h3><p>Glims stored here earn interest every minute.</p><p class="cost"><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">12</i><i><img src="img/s/item_gold_ingot.webp" width="256" height="256" alt="Gold Ingot" loading="lazy">4</i><i><img src="img/s/item_iron_ingot.webp" width="256" height="256" alt="Iron Ingot" loading="lazy">3</i></p><p class="unlock com">Banking · Commerce</p></div></li>
+    <li class="rv"><img src="img/s/star_shrine.webp" width="335" height="468" alt="" loading="lazy"><div><h3>Star Shrine</h3><p>Trades Star Shards for skill points.</p><p class="cost"><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">10</i><i><img src="img/s/item_glass.webp" width="256" height="256" alt="Glass" loading="lazy">4</i><i><img src="img/s/item_frost_crystal.webp" width="256" height="256" alt="Frost Crystal" loading="lazy">3</i></p><p class="unlock arc">Starcaller · Arcana</p></div></li>
+  </ul>
+
+  <div class="beacon rv">
+    <img src="img/s/beacon.webp" width="349" height="636" alt="The Skyheart Beacon: a tall stepped paper tower crowned with a glowing blue crystal" loading="lazy">
+    <div>
+      <p class="kicker">The ultimate goal</p>
+      <h3>The Skyheart Beacon</h3>
+      <p>Learn Skyheart Lore at the top of the Arcana branch to reveal its blueprint, then bring home the treasure of every biome. Light it, and the whole sky shines again.</p>
+      <p class="cost big"><i><img src="img/s/item_steel.webp" width="256" height="256" alt="Steel" loading="lazy">10</i><i><img src="img/s/item_glass.webp" width="256" height="256" alt="Glass" loading="lazy">10</i><i><img src="img/s/item_obsidian.webp" width="256" height="256" alt="Obsidian" loading="lazy">10</i><i><img src="img/s/item_frost_crystal.webp" width="256" height="256" alt="Frost Crystal" loading="lazy">10</i><i><img src="img/s/item_glowcap.webp" width="256" height="256" alt="Glowcap" loading="lazy">10</i><i><img src="img/s/item_star_shard.webp" width="256" height="256" alt="Star Shard" loading="lazy">3</i><i><img src="img/s/item_brick.webp" width="256" height="256" alt="Brick" loading="lazy">20</i></p>
+    </div>
+  </div>
+
+  <div class="recipes rv">
+    <h3>What the workshops make</h3>
+    <dl>
+      <div><dt>Kiln</dt><dd><span><img src="img/s/item_brick.webp" width="256" height="256" alt="" loading="lazy">Brick</span><span><img src="img/s/item_coal.webp" width="256" height="256" alt="" loading="lazy">Coal</span><span><img src="img/s/item_iron_ingot.webp" width="256" height="256" alt="" loading="lazy">Iron Ingot</span><span><img src="img/s/item_gold_ingot.webp" width="256" height="256" alt="" loading="lazy">Gold Ingot</span><span><img src="img/s/item_glass.webp" width="256" height="256" alt="" loading="lazy">Glass</span></dd></div>
+      <div><dt>Mint</dt><dd><span><img src="img/s/item_glim.webp" width="256" height="256" alt="" loading="lazy">Glims</span></dd></div>
+      <div><dt>Workbench</dt><dd><span><img src="img/s/item_gear.webp" width="256" height="256" alt="" loading="lazy">Gear</span><span><img src="img/s/item_steel.webp" width="256" height="256" alt="" loading="lazy">Steel</span><span><img src="img/s/tool_star.webp" width="80" height="128" alt="" loading="lazy">Picks</span></dd></div>
+      <div><dt>Cookpot</dt><dd><span><img src="img/s/item_jam.webp" width="256" height="256" alt="" loading="lazy">Berry Jam</span><span><img src="img/s/item_stew.webp" width="256" height="256" alt="" loading="lazy">Mire Stew</span></dd></div>
+      <div><dt>Loom</dt><dd><span><img src="img/s/item_thread.webp" width="256" height="256" alt="" loading="lazy">Thread</span></dd></div>
+      <div><dt>Star Shrine</dt><dd><span><img src="img/s/ui_star.webp" width="256" height="256" alt="" loading="lazy">Skill point</span><span><img src="img/s/item_star_shard.webp" width="256" height="256" alt="" loading="lazy">Starlight Offering</span></dd></div>
+    </dl>
+  </div>
+</div>
+</section>
+
+<!-- ================================================================ skills -->
+<section class="sheet-wrap" id="skills" data-goal="Learn a skill|Level up, then open Skills (K)">
+  <span class="tape t2" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">Skills</p>
+    <h2>Four branches, twenty-four skills</h2>
+    <p>Every level is a skill point. Each branch climbs from tier 1 to tier 6, and its skills unlock buildings, perks and, at the very top, the Beacon. Try it: you have <b class="pts" id="pts">24</b> skill points to spend below.</p>
+  </div>
+  <div class="tree" id="tree">
+    <div class="branch gat rv"><h3>Gathering</h3><ol>
+      <li><button type="button" class="skill"><img src="img/s/tool_iron.webp" width="78" height="110" alt="" loading="lazy"></button><div><b>Sturdy Swing</b><span>+1 damage on every hit.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/cookpot.webp" width="326" height="288" alt="" loading="lazy"></button><div><b>Hearthcraft</b><span>Unlocks the Cookpot. Berries restore 50% more energy.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/tree_oak.webp" width="270" height="328" alt="" loading="lazy"></button><div><b>Green Thumb</b><span>Resources regrow 40% faster.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_glim.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Magnet Paws</b><span>Pick up drops from twice as far.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_berry.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Lucky Harvest</b><span>20% chance for double drops.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/glim_crystal.webp" width="219" height="206" alt="" loading="lazy"></button><div><b>Wild Bounty</b><span>+3 resources per island, and Glim crystals appear more often.</span></div></li>
+    </ol></div>
+    <div class="branch ind rv"><h3>Industry</h3><ol>
+      <li><button type="button" class="skill"><img src="img/s/workbench.webp" width="336" height="264" alt="" loading="lazy"></button><div><b>Smithing</b><span>Unlocks the Workbench: better picks, gears and steel.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/loom.webp" width="358" height="318" alt="" loading="lazy"></button><div><b>Weaving</b><span>Unlocks the Loom.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_coal.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Quick Fire</b><span>All crafting is 40% faster.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/drone_hut.webp" width="305" height="340" alt="" loading="lazy"></button><div><b>Automation</b><span>Unlocks Drone Huts. Drones harvest for you.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_iron_ingot.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Efficient Fuel</b><span>Kiln recipes have a 35% chance to make double.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_gear.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Master Crafter</b><span>Drones work twice as fast, and crafting gives double XP.</span></div></li>
+    </ol></div>
+    <div class="branch com rv"><h3>Commerce</h3><ol>
+      <li><button type="button" class="skill"><img src="img/s/market.webp" width="361" height="409" alt="" loading="lazy"></button><div><b>Trading</b><span>Unlocks the Market: sell anything for Glims.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_glim.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Haggler</b><span>Islands cost 15% less.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/mint.webp" width="334" height="305" alt="" loading="lazy"></button><div><b>Glimsmith</b><span>The Mint presses 50% more Glims.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/chest.webp" width="166" height="120" alt="" loading="lazy"></button><div><b>Treasure Sense</b><span>Rocks sometimes drop Glims, and chests appear more often.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/vault.webp" width="336" height="315" alt="" loading="lazy"></button><div><b>Banking</b><span>Unlocks the Vault: earn interest on Glims.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_gold_ingot.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Tycoon</b><span>Market prices +50%, and wisp rewards are doubled.</span></div></li>
+    </ol></div>
+    <div class="branch arc rv"><h3>Arcana</h3><ol>
+      <li><button type="button" class="skill"><img src="img/s/lantern.webp" width="163" height="283" alt="" loading="lazy"></button><div><b>Lantern Lore</b><span>Unlocks Lanterns that light the night and ward off gloomlings.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/item_jam.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Vitality</b><span>+50% max energy.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/portrait_sprig.webp" width="256" height="256" alt="" loading="lazy"></button><div><b>Mending</b><span>+1 heart, and health slowly regenerates.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/star_shrine.webp" width="335" height="468" alt="" loading="lazy"></button><div><b>Starcaller</b><span>Unlocks the Star Shrine. Star shards fall more often.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/wisp.webp" width="162" height="172" alt="" loading="lazy"></button><div><b>Sky Dash</b><span>Dash with Shift or the dash button, and move 15% faster.</span></div></li>
+      <li><button type="button" class="skill"><img src="img/s/beacon.webp" width="349" height="636" alt="" loading="lazy"></button><div><b>Skyheart Lore</b><span>Reveals the Skyheart Beacon blueprint.</span></div></li>
+    </ol></div>
+  </div>
+</div>
+</section>
+
+<!-- ================================================================ tools -->
+<section class="sky-sec" id="tools" data-goal="Craft an Iron Pick|Learn Smithing, build a Workbench">
+  <div class="head light">
+    <p class="kicker">Tools</p>
+    <h2>From twig to starlight</h2>
+    <p>You start with a twig. Each pick you forge at the Workbench hits harder, so big rocks and crystals crack in fewer swings.</p>
+  </div>
+  <ol class="picks">
+    <li class="rv"><img src="img/s/tool_twig.webp" width="70" height="110" alt="" loading="lazy"><h3>Twig Pick</h3><p class="dmg" style="--d:1"><i></i><span>1 damage</span></p><p class="how">Where it all begins.</p></li>
+    <li class="rv"><img src="img/s/tool_iron.webp" width="78" height="110" alt="" loading="lazy"><h3>Iron Pick</h3><p class="dmg" style="--d:2"><i></i><span>2 damage</span></p><p class="how">4 iron ingots, 10 wood</p></li>
+    <li class="rv"><img src="img/s/tool_frost.webp" width="78" height="120" alt="" loading="lazy"><h3>Frost Pick</h3><p class="dmg" style="--d:3"><i></i><span>3 damage</span></p><p class="how">6 iron ingots, 6 frost crystals</p></li>
+    <li class="rv"><img src="img/s/tool_obsidian.webp" width="78" height="110" alt="" loading="lazy"><h3>Obsidian Pick</h3><p class="dmg" style="--d:5"><i></i><span>5 damage</span></p><p class="how">8 obsidian, 2 steel</p></li>
+    <li class="rv"><img src="img/s/tool_star.webp" width="80" height="128" alt="" loading="lazy"><h3>Star Pick</h3><p class="dmg" style="--d:8"><i></i><span>8 damage</span></p><p class="how">3 star shards, 4 steel, 6 gold ingots</p></li>
+  </ol>
+  <div class="food rv">
+    <p class="lbl">Energy</p>
+    <p>Every swing costs energy. Resting only brings it back to about a third, so eat to keep going.</p>
+    <ul class="items">
+      <li><img src="img/s/item_berry.webp" width="256" height="256" alt="" loading="lazy">Berry</li>
+      <li><img src="img/s/item_mushroom.webp" width="256" height="256" alt="" loading="lazy">Mushroom</li>
+      <li><img src="img/s/item_sunfruit.webp" width="256" height="256" alt="" loading="lazy">Sunfruit <small>+1 heart</small></li>
+      <li><img src="img/s/item_jam.webp" width="256" height="256" alt="" loading="lazy">Berry Jam <small>+1 heart</small></li>
+      <li><img src="img/s/item_stew.webp" width="256" height="256" alt="" loading="lazy">Mire Stew <small>+4 hearts</small></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================ night and creatures -->
+<section class="night-sec" id="night" data-goal="Grant a wisp's wish|Bring a wisp what it wishes for">
+  <div class="head light">
+    <p class="kicker">Day and night</p>
+    <h2>When the sky goes dark</h2>
+    <p>A day in the sky lasts six minutes. When the strips of sky turn indigo and the paper stars come out, gloomlings creep onto the outer islands wherever no lantern shines. Light the way, or grab your pick.</p>
+  </div>
+  <ul class="folk">
+    <li class="rv"><img src="img/s/wisp.webp" width="162" height="172" alt="" loading="lazy"><h3>Wisps</h3><p>Once you raise your first island, wisps drift in wishing for something: a stack of wood, a few jars of jam, a handful of frost crystals. Grant the wish for Glims, XP and often a Star Shard.</p></li>
+    <li class="rv"><img src="img/s/gloomling.webp" width="165" height="143" alt="" loading="lazy"><h3>Gloomlings</h3><p>Grumpy night critters. They nibble your hearts if you let them; knock them back and they leave wispy Gloom behind.</p></li>
+    <li class="rv glow"><img src="img/s/lantern.webp" width="163" height="283" alt="" loading="lazy"><h3>Lanterns</h3><p>A warm circle of light. Gloomlings never appear inside it and back away from its glow, so you can keep working after dark.</p></li>
+    <li class="rv"><img src="img/s/drone.webp" width="126" height="106" alt="" loading="lazy"><h3>Drones</h3><p>Build a Drone Hut and a little propeller drone harvests nearby, sending the loot straight to your bag.</p></li>
+    <li class="rv"><img src="img/s/bird_a.webp" width="94" height="72" alt="" loading="lazy"><h3>Paper birds</h3><p>They flap between the islands and don't want anything at all.</p></li>
+  </ul>
+</section>
+
+<!-- ================================================================ goals, bloom and feats -->
+<section class="sheet-wrap" id="goals" data-goal="Make an island bloom|Harvest and build on one island">
+  <span class="tape t1" aria-hidden="true"></span><span class="tape t3" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">Always something to do</p>
+    <h2>Goals, blooms and feats</h2>
+  </div>
+  <div class="three">
+    <div class="card rv">
+      <h3>Twenty goals</h3>
+      <p>A gentle trail of goals walks you from your first tree to the last island, each with a Glim reward. A few of them:</p>
+      <ol class="trail">
+        <li data-n="1">Chop a tree</li><li data-n="3">Build a Kiln</li><li data-n="5">Build a Mint</li><li data-n="7">Press 6 Glims</li><li data-n="8">Raise a new island</li><li data-n="11">Discover a new biome</li><li data-n="12">Grant a wisp's wish</li><li data-n="14">Craft an Iron Pick</li><li data-n="16">Reach all five biomes</li><li data-n="17">Forge 5 Steel</li><li data-n="19">Build the Skyheart Beacon</li><li data-n="20">Raise every island</li>
+      </ol>
+    </div>
+    <div class="card rv bloom">
+      <h3>Islands bloom</h3>
+      <p>Harvest and build on an island and it blooms. Each bloom level grows more resources and pays out Glims and XP, and reaching Bloom 3 earns a Star Shard.</p>
+      <ol class="petals"><li><img src="img/s/flowers.webp" width="158" height="110" alt="" loading="lazy"><span>Bloom 1</span></li><li><img src="img/s/bush_berry.webp" width="204" height="124" alt="" loading="lazy"><span>Bloom 2</span></li><li><img src="img/s/item_star_shard.webp" width="256" height="256" alt="" loading="lazy"><span>Bloom 3: a Star Shard</span></li></ol>
+      <img class="bloom-art" src="img/s/icon_island_meadow.webp" width="256" height="256" alt="" loading="lazy">
+    </div>
+    <div class="card rv">
+      <h3>Sixteen feats</h3>
+      <ul class="feats">
+        <li><b>First Steps</b><span>Harvest your first resource</span></li><li><b>Busy Paws</b><span>Harvest 250 resources</span></li><li><b>Tireless</b><span>Harvest 1,000 resources</span></li><li><b>Maker</b><span>Craft 100 items</span></li>
+        <li><b>Architect</b><span>Build 10 structures</span></li><li><b>Glimmering</b><span>Earn 1,000 Glims</span></li><li><b>Sky Tycoon</b><span>Earn 25,000 Glims</span></li><li><b>Night Owl</b><span>Defeat 10 gloomlings</span></li>
+        <li><b>Wishmaker</b><span>Grant 5 wishes</span></li><li><b>Treasure Hunter</b><span>Open 10 chests</span></li><li><b>Full Bloom</b><span>Bring an island to Bloom 3</span></li><li><b>Explorer</b><span>Reach all five biomes</span></li>
+        <li><b>Scholar</b><span>Learn 12 skills</span></li><li><b>Sage</b><span>Learn every skill</span></li><li><b>Starstruck</b><span>Craft the Star Pick</span></li><li><b>Skyheart</b><span>Relight the sky</span></li>
+      </ul>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ================================================================ screenshots -->
+<section class="sky-sec" id="shots" data-goal="Raise 8 islands|The archipelago grows!">
+  <div class="head light">
+    <p class="kicker">Screenshots</p>
+    <h2>A sky full of paper</h2>
+  </div>
+  <ul class="gallery" id="gallery">
+    <li class="wide rv"><button type="button"><img src="img/shots/late-day-small.webp" data-full="img/shots/late-day.webp" width="800" height="450" alt="Late game: the home island packed with kilns, mints, vaults, drone huts and glim crystals" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/home-day-small.webp" data-full="img/shots/home-day.webp" width="800" height="450" alt="Day two on the Meadow home island with a Kiln, Loom, Cookpot and Market" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/ember-small.webp" data-full="img/shots/ember.webp" width="800" height="450" alt="Emberfall: obsidian, charred trees and ember vents, across a rope bridge from the Meadow" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/late-night-small.webp" data-full="img/shots/late-night.webp" width="800" height="450" alt="The home island at night, lit by lanterns and glowing crystals" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/frost-small.webp" data-full="img/shots/frost.webp" width="800" height="450" alt="Frostpeak, reached by rope bridge" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/mire-small.webp" data-full="img/shots/mire.webp" width="800" height="450" alt="Glowshroom Mire under a Meadow island, joined by a bridge" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/dunes-small.webp" data-full="img/shots/dunes.webp" width="800" height="450" alt="Sunscorch Dunes at dawn: cacti, sunblooms, a lantern and a treasure chest" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/title-small.webp" data-full="img/shots/title.webp" width="800" height="450" alt="The title screen: the Cloudroot logo over meadow islands joined by rope bridges" loading="lazy"></button></li>
+    <li class="rv"><button type="button"><img src="img/shots/sky-map-small.webp" data-full="img/shots/sky-map.webp" width="800" height="450" alt="The Sky Map, showing every biome raised so far and the price of the next islands" loading="lazy"></button></li>
+  </ul>
+</section>
+
+<!-- ================================================================ how it was made -->
+<section class="sheet-wrap kraft" id="made" data-goal="Forge 5 Steel|Iron ingots + ember cores at the Workbench">
+  <span class="tape t2" aria-hidden="true"></span><span class="tape t3" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">How it was made</p>
+    <h2>By hand, by script and by bot</h2>
+  </div>
+  <ul class="made">
+    <li class="rv"><b class="big">Unity 6</b><p>A 2D renderer built for paper: every island is cut by a shader with scissor-jittered edges, torn scraps, clay strata and a stepped keel, and the sky is torn paper strips that turn indigo at night.</p></li>
+    <li class="rv"><b class="big">Blender</b><p>All 122 sprites are Python scripts that Blender builds: layered card stock with real drop shadows, an angular, varied world and round, friendly characters.</p></li>
+    <li class="rv"><b class="big">ElevenLabs</b><p>Every sound is original: 67 clips including a hit and break for every material, pickups, crafting, the island rise and level-up fanfares, wind, and three music tracks.</p></li>
+    <li class="rv"><b class="big">A bot</b><p>An autoplay bot plays the whole game from the first tree to the Beacon, screenshotting as it goes. On version 1.0 it reached level 42, raised all 24 islands and lit the Beacon in 1 hour 46 minutes, with zero errors.</p></li>
+  </ul>
+  <div class="tracks rv" id="tracks">
+    <p class="lbl">The soundtrack</p>
+    <button type="button" data-track="media/music-title.mp3"><i aria-hidden="true"></i>Title</button>
+    <button type="button" data-track="media/music-day.mp3"><i aria-hidden="true"></i>Day</button>
+    <button type="button" data-track="media/music-night.mp3"><i aria-hidden="true"></i>Night</button>
+  </div>
+  <p class="oss rv">Cloudroot is free and open source under the MIT license. The code, the Blender scripts, the bot and the build tools are all on <a href="https://github.com/nearbycoder/cloudroot">GitHub</a>.</p>
+</div>
+</section>
+
+<!-- ================================================================ downloads -->
+<section class="sky-sec" id="download" data-goal="Build the Skyheart Beacon|Learn Skyheart Lore and gather every biome's treasures">
+  <div class="head light">
+    <p class="kicker" id="ver">Version 1.0</p>
+    <h2>Download it free</h2>
+    <p>No ads, no account and nothing to buy. Your game saves itself every minute and whenever you quit.</p>
+  </div>
+  <ul class="get">
+    <li class="rv" data-os="mac">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="9" width="30" height="21" rx="3"/><path d="M4 36h40l-3 4H7z"/></svg>
+      <h3>Mac</h3><p class="meta" data-asset="Cloudroot-Mac.zip">Apple silicon and Intel · macOS 12+</p>
+      <a class="btn" href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-Mac.zip">Download .zip</a>
+      <p class="how">Unzip it. The first time, right-click Cloudroot and choose <b>Open</b>. On macOS 15 or later, go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p></li>
+    <li class="rv" data-os="windows">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="8" width="38" height="26" rx="4"/><path d="M18 40h12M24 34v6"/><path class="fill" d="M15 15h8v7h-8zM25 15h8v7h-8zM15 24h8v5h-8zM25 24h8v5h-8z"/></svg>
+      <h3>Windows</h3><p class="meta" data-asset="Cloudroot-Windows.zip">Windows 10 and 11, 64-bit</p>
+      <a class="btn" href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-Windows.zip">Download .zip</a>
+      <p class="how">Unzip the whole folder and run <code>Cloudroot.exe</code>. If SmartScreen warns you, choose <b>More info</b>, then <b>Run anyway</b>.</p></li>
+    <li class="rv" data-os="linux">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="8" width="38" height="30" rx="4"/><path d="M13 18l6 5-6 5M23 29h10"/></svg>
+      <h3>Linux</h3><p class="meta" data-asset="Cloudroot-Linux.zip">64-bit x86 desktop Linux</p>
+      <a class="btn" href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-Linux.zip">Download .zip</a>
+      <p class="how">Unzip it and run <code>./Cloudroot.x86_64</code>. If your unzip tool dropped the executable bit, <code>chmod +x</code> it first.</p></li>
+    <li class="rv" data-os="android">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="4"/><path d="M21 38h6"/></svg>
+      <h3>Android</h3><p class="meta" data-asset="Cloudroot-Android.apk">Android 8.0 or newer, 64-bit ARM</p>
+      <a class="btn" href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-Android.apk">Download .apk</a>
+      <p class="how">Open the APK and, if Android asks, let your browser install apps. Play with touch controls or a controller.</p></li>
+    <li class="rv soon" data-os="ios">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="4" width="22" height="40" rx="6"/><path d="M21 9h6"/></svg>
+      <h3>iPhone and iPad</h3><p class="meta">Through TestFlight</p>
+      <span class="btn grey" aria-disabled="true">Coming soon</span>
+      <p class="how">An iPhone and iPad version is on its way through Apple's TestFlight.</p></li>
+  </ul>
+  <p class="extra rv">Check your download against the <a href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-SHA256SUMS.txt">SHA-256 checksums</a>, read the <a href="https://github.com/nearbycoder/cloudroot/releases/latest">release notes</a>, see <a href="https://github.com/nearbycoder/cloudroot/releases">every release</a>, or <a href="https://github.com/nearbycoder/cloudroot#building-from-source">build it yourself</a>.</p>
+</section>
+
+<!-- ================================================================ controls and FAQ -->
+<section class="sheet-wrap" id="faq" data-goal="Raise every island|Restore the whole archipelago">
+  <span class="tape t1" aria-hidden="true"></span><span class="tape t2" aria-hidden="true"></span>
+<div class="sheet">
+  <div class="head">
+    <p class="kicker">Controls</p>
+    <h2>Keyboard, controller or touch</h2>
+  </div>
+  <div class="controls rv">
+    <table>
+      <thead><tr><th scope="col"><span class="sr">Action</span></th><th scope="col">Keyboard and mouse</th><th scope="col">Controller</th><th scope="col">Touch</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Move</th><td><kbd>WASD</kbd> or arrows</td><td>Left stick</td><td>Left joystick</td></tr>
+        <tr><th scope="row">Harvest and attack</th><td>Hold <kbd>Space</kbd> or left mouse</td><td><kbd>A</kbd> or right trigger</td><td>Action button</td></tr>
+        <tr><th scope="row">Use a building, talk to a wisp</th><td><kbd>E</kbd> or right mouse</td><td><kbd>X</kbd></td><td>Tap it</td></tr>
+        <tr><th scope="row">Dash</th><td><kbd>Shift</kbd></td><td><kbd>B</kbd></td><td>Dash button</td></tr>
+        <tr><th scope="row">Eat</th><td><kbd>F</kbd> or <kbd>Q</kbd></td><td><kbd>Y</kbd></td><td>Eat button</td></tr>
+        <tr><th scope="row">Build, Skills, Bag, Map</th><td><kbd>B</kbd> <kbd>K</kbd> <kbd>I</kbd> <kbd>M</kbd></td><td><kbd>Select</kbd> opens the Map</td><td>HUD buttons</td></tr>
+        <tr><th scope="row">Pause</th><td><kbd>Esc</kbd></td><td><kbd>Start</kbd></td><td>Pause button</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="head">
+    <p class="kicker">Questions</p>
+    <h2>Asked on the rope bridge</h2>
+  </div>
+  <div class="faq">
+    <details><summary>Is it really free?</summary><p>Yes. No ads, no account and nothing to buy, on any platform. It's open source too. If you enjoy it, you can <a href="https://buymeacoffee.com/nearbycoder">buy me a coffee</a>.</p></details>
+    <details><summary>How long is it?</summary><p>A good few evenings. Our test bot, which plays fast and never stops to admire the view, needs about an hour and three quarters to raise all 24 islands and light the Beacon. Expect it to take you a lot longer, and the last few skills and feats longer still.</p></details>
+    <details><summary>Is this Forager?</summary><p>No. Cloudroot is inspired by the loop of games like Forager: harvest, craft, buy land, level up. Its world, characters, art, sound and code are all its own, and it has no connection to the makers of any other game.</p></details>
+    <details><summary>Does it save?</summary><p>Automatically, every minute and whenever you quit. Starting a new game replaces your current one.</p></details>
+    <details><summary>Can I use a controller?</summary><p>Yes, on every version. Android also has on-screen touch controls.</p></details>
+    <details><summary>My Mac says it can't open Cloudroot</summary><p>The builds aren't signed by Apple yet. Right-click the app and choose <b>Open</b>. On macOS 15 or later, open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p></details>
+    <details><summary>What about iPhone?</summary><p>An iPhone and iPad version is coming through TestFlight. This page will link to it as soon as it's ready.</p></details>
+    <details><summary>Can I change it?</summary><p>Please do. The code is on <a href="https://github.com/nearbycoder/cloudroot">GitHub</a> under the MIT license. Every sprite is a Python script that Blender builds, the sounds come from a script too, and the README explains how to build the game and run the bot yourself.</p></details>
+    <details><summary>I found a bug</summary><p>Sorry about that! Open an <a href="https://github.com/nearbycoder/cloudroot/issues">issue on GitHub</a> or see the <a href="support/">support page</a>.</p></details>
+  </div>
+</div>
+</section>
+</main>
+
+<footer class="foot" id="end">
+  <img class="beacon-glow" src="img/s/beacon.webp" width="349" height="636" alt="" aria-hidden="true" loading="lazy">
+  <p class="logo small" aria-hidden="true"><span>Cloudroot</span></p>
+  <p class="end">You reached the bottom of the sky. The game goes much higher.</p>
+  <div class="go"><a class="btn big" href="#download">Download it free</a><a class="btn gold big" href="https://buymeacoffee.com/nearbycoder">Buy me a coffee</a></div>
+  <p class="links"><a href="https://github.com/nearbycoder/cloudroot">GitHub</a><a href="https://github.com/nearbycoder/cloudroot/releases">Releases</a><a href="support/">Game support</a><a href="privacy/">Privacy policy</a></p>
+  <p class="fine">Made with Unity, Blender and ElevenLabs. Fonts: Fredoka and Nunito (SIL Open Font License). Inspired by the loop of games like Forager, and not connected to the makers of any of them.</p>
+</footer>
+
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+  <img id="lb-img" src="" alt="">
+  <button class="lb-prev" type="button" aria-label="Previous screenshot">‹</button>
+  <button class="lb-next" type="button" aria-label="Next screenshot">›</button>
+  <form method="dialog"><button class="lb-close" aria-label="Close">×</button></form>
+</dialog>
+
+<audio id="music" preload="none" loop></audio>
+<script src="app.js" defer></script>
+</body>
+</html>

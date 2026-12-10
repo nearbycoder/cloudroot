@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-time="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game support · Cloudroot</title>
+<meta name="description" content="Help with Cloudroot: installing, controls, saves and reporting bugs.">
+<meta name="theme-color" content="#8CCFE6">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<script>
+  (function () { var t; try { t = localStorage.getItem('cloudroot-time'); } catch (e) {}
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
+    document.documentElement.dataset.time = t; })();
+</script>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i class="day"></i><i class="night"></i></div>
+<main class="page">
+  <a class="back" href="../"><img src="../img/s/portrait_sprig.webp" width="256" height="256" alt="">Back to Cloudroot</a>
+  <div class="sheet-wrap">
+    <span class="tape t1" aria-hidden="true"></span><span class="tape t2" aria-hidden="true"></span>
+    <div class="sheet">
+      <h1>Game support</h1>
+      <p>Email <a href="mailto:nearbycoder@gmail.com">nearbycoder@gmail.com</a> for help, or open an <a href="https://github.com/nearbycoder/cloudroot/issues">issue on GitHub</a>. For a problem in the game, include your device, the version number at the bottom of the title screen and what happened.</p>
+      <h2>Getting started</h2>
+      <p>Sprig wakes on the home island with a twig pick. Walk up to a tree and hold <kbd>Space</kbd> (or the action button) to chop it. The goal card at the top of the screen always shows what to try next: build a Kiln, fire bricks, build a Mint, smelt a gold ingot and press it into Glims. Then open the Map (<kbd>M</kbd>) and spend your Glims to raise a new island next to one you own.</p>
+      <h2>Running out of energy</h2>
+      <p>Every swing costs a little energy. While you rest it creeps back, but only to about a third. Eat with <kbd>F</kbd> or the eat button: berries, mushrooms and sunfruit help a little, and Berry Jam and Mire Stew from the Cookpot help a lot.</p>
+      <h2>Opening the game the first time</h2>
+      <ul>
+        <li><b>Mac:</b> right-click Cloudroot and choose <b>Open</b>. On macOS 15 or later, go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+        <li><b>Windows:</b> unzip the whole folder first and keep <code>Cloudroot_Data</code> next to <code>Cloudroot.exe</code>. If SmartScreen appears, choose <b>More info</b>, then <b>Run anyway</b>.</li>
+        <li><b>Linux:</b> run <code>./Cloudroot.x86_64</code> from the unzipped folder. If it won't start, run <code>chmod +x Cloudroot.x86_64</code> first.</li>
+        <li><b>Android:</b> open the APK and, when asked, allow your browser or file manager to install unknown apps.</li>
+      </ul>
+      <h2>Play with a controller</h2>
+      <p>Connect a controller and just start playing. Move with the left stick, hold <kbd>A</kbd> or the right trigger to harvest, <kbd>X</kbd> to use buildings and talk to wisps, <kbd>B</kbd> to dash, <kbd>Y</kbd> to eat, <kbd>Select</kbd> for the Map and <kbd>Start</kbd> to pause.</p>
+      <h2>Your progress and settings</h2>
+      <p>The game saves by itself on this device every minute and when you quit. Choose <b>Continue</b> on the title screen to pick up where you left off. In Settings you can change the master, music and sound effect volumes, screen shake, graphics quality and, on computers, fullscreen.</p>
+      <p><a href="../privacy/">Privacy policy</a></p>
+    </div>
+  </div>
+</main>
+</body>
+</html>
