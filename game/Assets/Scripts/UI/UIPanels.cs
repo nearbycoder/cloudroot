@@ -338,7 +338,7 @@ namespace Cloudroot
                 var head = E("row", c);
                 Icon("struct_" + d.id, "icon-xl", head);
                 var info = E("col grow", head); info.style.marginLeft = 12;
-                if (d.id == "market") { BuildMarket(c); return; }
+                if (d.id == "market") { BuildMarket(c, info); return; }
                 if (d.id == "vault")
                 {
                     var l = L("", "t-big", info);
@@ -403,9 +403,10 @@ namespace Cloudroot
             openStructure = s;
         }
 
-        void BuildMarket(VisualElement c)
+        void BuildMarket(VisualElement c, VisualElement info)
         {
-            L("Tap an item to sell it. Prices shown per item.", "t-small t-dim", c);
+            var hint = L("Tap an item to sell it. Prices shown per item. Scroll for more.", "t-small t-dim", info);
+            hint.style.whiteSpace = WhiteSpace.Normal; info.style.justifyContent = Justify.Center;
             var sv = new ScrollView(ScrollViewMode.Vertical);
             sv.AddToClassList("scroll");
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
