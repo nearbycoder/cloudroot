@@ -13,6 +13,26 @@ the **Skyheart Beacon** to relight the sky.
 Cloudroot is an original game inspired by the *loop* of Forager (harvest → craft → buy land →
 level up → unlock). The world, characters, art, audio and code are all its own.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td colspan="2"><img src="docs/screens/title.jpg" alt="Cloudroot title screen over the home islands"><br><sub>The title screen, floating over the home islands.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/home-day.jpg" alt="Sprig mining coal on the meadow home island by day"><br><sub>Day 2 on the meadow home island: a Kiln, Loom, Cookpot and Market, with the next island waiting to be raised.</sub></td>
+    <td width="50%"><img src="docs/screens/ember.jpg" alt="Sprig harvesting on an Emberfall island with lava cracks and charred trees"><br><sub>Emberfall: obsidian, charred trees and ember vents.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/frost.jpg" alt="Frostpeak island linked to the meadow by a rope bridge"><br><sub>Frostpeak, reached by rope bridge.</sub></td>
+    <td width="50%"><img src="docs/screens/sky-map.jpg" alt="Sky Map panel showing raised islands and island prices"><br><sub>The Sky Map: every biome you've raised, and what the next islands cost.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/late-day.jpg" alt="A busy late-game home island full of buildings and glim crystals"><br><sub>Late game: the home island packed with buildings, drones and glim crystals.</sub></td>
+    <td width="50%"><img src="docs/screens/late-night.jpg" alt="The same home island at night lit by lanterns and glowing crystals"><br><sub>The same island at night, lit by lanterns and glowing crystals.</sub></td>
+  </tr>
+</table>
+
 ## Download
 
 Grab the latest build for **macOS, Windows, Linux or Android (APK)** from
