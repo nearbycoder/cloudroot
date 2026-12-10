@@ -1,0 +1,28 @@
+.env
+.DS_Store
+# Unity
+game/[Ll]ibrary/
+game/[Tt]emp/
+game/[Oo]bj/
+game/[Bb]uild/
+game/[Bb]uilds/
+game/[Ll]ogs/
+game/[Uu]ser[Ss]ettings/
+game/MemoryCaptures/
+game/*.csproj
+game/*.sln
+game/*.slnx
+game/.vs/
+game/.idea/
+game/.vscode/
+game/*.pidb
+game/*.userprefs
+game/*.apk
+game/*.aab
+game/crashlytics-buildid.txt
+# local build outputs / bot runs
+Builds/
+botruns/
+*.blend1
+__pycache__/
+blender/_build/

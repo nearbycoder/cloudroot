@@ -1,0 +1,160 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bdcdbc76eca03436c9f1e2de476a9ad4, type: 3}
+  m_Name: ArtLibrary
+  m_EditorClassIdentifier: Cloudroot::Cloudroot.ArtLibrary
+  clips:
+  - name: amb_wind
+    clip: {fileID: 8300000, guid: 18687b5970e0b4424bbc616e86f52954, type: 3}
+  - name: bloom
+    clip: {fileID: 8300000, guid: f02359832d5da4d6e98a85e21e4cb10a, type: 3}
+  - name: break_crystal_1
+    clip: {fileID: 8300000, guid: 74d99947428ba4ebe9a5a6cf27e88cad, type: 3}
+  - name: break_crystal_2
+    clip: {fileID: 8300000, guid: 627e360265a3341d3885cefd3529036f, type: 3}
+  - name: break_plant_1
+    clip: {fileID: 8300000, guid: 4664efd0b157044caaa2c987269c7c1c, type: 3}
+  - name: break_plant_2
+    clip: {fileID: 8300000, guid: ed3cfbd13c76748eebb14d951c5df0d8, type: 3}
+  - name: break_stone_1
+    clip: {fileID: 8300000, guid: 1501323a29d7d4c7ab328c29b0e5a7f3, type: 3}
+  - name: break_stone_2
+    clip: {fileID: 8300000, guid: 6966fcf622298400ea69bb6d4a446163, type: 3}
+  - name: break_wood_1
+    clip: {fileID: 8300000, guid: 2bb77eccd64b245849d1b29c5aaa6841, type: 3}
+  - name: break_wood_2
+    clip: {fileID: 8300000, guid: afa285d3394124fd4af2a98bbde03eca, type: 3}
+  - name: build
+    clip: {fileID: 8300000, guid: 839132416e7934b0a98ea073ec81817d, type: 3}
+  - name: buy
+    clip: {fileID: 8300000, guid: 73159274bfb2c4510b1d4864fe26bb80, type: 3}
+  - name: chest_open
+    clip: {fileID: 8300000, guid: d4250dd4d95da49d0a9b6555696a792c, type: 3}
+  - name: coin_press
+    clip: {fileID: 8300000, guid: 10f38f3c1c27944e5bc597eaefae75b3, type: 3}
+  - name: craft_done_1
+    clip: {fileID: 8300000, guid: c3c9d2f780cce438ea551e724dfdccaa, type: 3}
+  - name: craft_done_2
+    clip: {fileID: 8300000, guid: 857b923d4a1a442ff805339223178907, type: 3}
+  - name: dash
+    clip: {fileID: 8300000, guid: 04cb043ba8b1f46caaddb6d75cbf5eec, type: 3}
+  - name: day_start
+    clip: {fileID: 8300000, guid: 60167ee20a22f4dc5a71390ed0478fb9, type: 3}
+  - name: eat
+    clip: {fileID: 8300000, guid: a14ac4af73e60464db428feafd3f035a, type: 3}
+  - name: enemy_die
+    clip: {fileID: 8300000, guid: d3aa668fb5bcc4a4186fc0816c306238, type: 3}
+  - name: enemy_hit_1
+    clip: {fileID: 8300000, guid: 0709f8f83dddd49e991b5909068bd79d, type: 3}
+  - name: enemy_hit_2
+    clip: {fileID: 8300000, guid: d5387871db1e14e7592d25f69bcf9026, type: 3}
+  - name: enemy_spawn
+    clip: {fileID: 8300000, guid: bc45821241cc9469c8b69384d3f7de6e, type: 3}
+  - name: error
+    clip: {fileID: 8300000, guid: 57c71f01d21574a7093d75b4ff541c0c, type: 3}
+  - name: faint
+    clip: {fileID: 8300000, guid: 65431f06581bd4beaa4be91f454fca91, type: 3}
+  - name: feat
+    clip: {fileID: 8300000, guid: 20345150ed9cb4c5a9f94ce0ce22ccb9, type: 3}
+  - name: hit_crystal_1
+    clip: {fileID: 8300000, guid: ca03f2a73f5dc494d9db56cdce8f94ce, type: 3}
+  - name: hit_crystal_2
+    clip: {fileID: 8300000, guid: 4b42280ae97b346029e998c7c459be70, type: 3}
+  - name: hit_crystal_3
+    clip: {fileID: 8300000, guid: dfc09124b342d45ec8393d8c0123cdd4, type: 3}
+  - name: hit_plant_1
+    clip: {fileID: 8300000, guid: 25df3c8a90ff244e480de969ea1aec3d, type: 3}
+  - name: hit_plant_2
+    clip: {fileID: 8300000, guid: fa87d6450b9e8479d8b2f32cdba39cf7, type: 3}
+  - name: hit_plant_3
+    clip: {fileID: 8300000, guid: 4af6434db36284d5cbc7a275374e4a8e, type: 3}
+  - name: hit_stone_1
+    clip: {fileID: 8300000, guid: 20befbac05ffe47c18f759a1746dc37f, type: 3}
+  - name: hit_stone_2
+    clip: {fileID: 8300000, guid: a9409af8a1eeb4520b6c3540ca464d95, type: 3}
+  - name: hit_stone_3
+    clip: {fileID: 8300000, guid: b9b824b60723e489eabe186c9c0a0f57, type: 3}
+  - name: hit_wood_1
+    clip: {fileID: 8300000, guid: 24413151b720d462dadf458ebd50b1fc, type: 3}
+  - name: hit_wood_2
+    clip: {fileID: 8300000, guid: a41db14f87778476eac41cf47191327d, type: 3}
+  - name: hit_wood_3
+    clip: {fileID: 8300000, guid: 22e51721e43a1412e87d8093fb633787, type: 3}
+  - name: hurt
+    clip: {fileID: 8300000, guid: 3f3061591c92b42a5b08b3ae00dc2b9b, type: 3}
+  - name: island_rise
+    clip: {fileID: 8300000, guid: 1f34c86a705ea46d1adce371c98fae58, type: 3}
+  - name: levelup
+    clip: {fileID: 8300000, guid: 02303daf9804446d9abc3e9c2ae0a00d, type: 3}
+  - name: music_day
+    clip: {fileID: 8300000, guid: c7e6d48f4d1ea4ea28686e2d12539b69, type: 3}
+  - name: music_night
+    clip: {fileID: 8300000, guid: dd11ec7d0eca6472389904ba3b1852b4, type: 3}
+  - name: music_title
+    clip: {fileID: 8300000, guid: 18a26349cae5b4c48a1085f7d29c10d7, type: 3}
+  - name: objective
+    clip: {fileID: 8300000, guid: 02431f7d89e4a45ca84dc6f7d78e942c, type: 3}
+  - name: pickup_1
+    clip: {fileID: 8300000, guid: 655aa33a720b14883ab76569d4487c73, type: 3}
+  - name: pickup_2
+    clip: {fileID: 8300000, guid: 292eee82c644c4d1487bbe56818d2e9a, type: 3}
+  - name: pickup_3
+    clip: {fileID: 8300000, guid: ea42f4ba9e8234b379673feacf8f2e9a, type: 3}
+  - name: pickup_glim_1
+    clip: {fileID: 8300000, guid: 56c096505ac234c8db3a575e9adc3ff2, type: 3}
+  - name: pickup_glim_2
+    clip: {fileID: 8300000, guid: 5f70288cae0d6442db3c7b99e91e30eb, type: 3}
+  - name: skill
+    clip: {fileID: 8300000, guid: f1d4afbd3eb8c418f8bb2ce288f65c55, type: 3}
+  - name: step_1
+    clip: {fileID: 8300000, guid: f228ddbfe72e34c81a38b71ebb8b6c68, type: 3}
+  - name: step_2
+    clip: {fileID: 8300000, guid: 23847035e0e8f4595b6c0d14ecf3c6aa, type: 3}
+  - name: step_3
+    clip: {fileID: 8300000, guid: 6f9c44704cba24c1e9e9d2f6de3003bc, type: 3}
+  - name: step_4
+    clip: {fileID: 8300000, guid: 0c5d4545931854fb6b6a42e95f1af57e, type: 3}
+  - name: swing_1
+    clip: {fileID: 8300000, guid: ecbe532116e3d4605ac025f39a059f81, type: 3}
+  - name: swing_2
+    clip: {fileID: 8300000, guid: db378551a8c594a488f387d8c5ecf031, type: 3}
+  - name: swing_3
+    clip: {fileID: 8300000, guid: 2de561f0758d64dafb18165af0d85b08, type: 3}
+  - name: ui_click_1
+    clip: {fileID: 8300000, guid: 2d5c216580fdd44fb8ca33d662a46a29, type: 3}
+  - name: ui_click_2
+    clip: {fileID: 8300000, guid: 89eae47485dbd4a9e8c37107b69459ad, type: 3}
+  - name: ui_close
+    clip: {fileID: 8300000, guid: f7a49ce5b596646a7a1b9dc684a00b24, type: 3}
+  - name: ui_open
+    clip: {fileID: 8300000, guid: 7550ea323a6fe4e82abf843f952f0e01, type: 3}
+  - name: victory
+    clip: {fileID: 8300000, guid: 90a2c3c95f77044b88e8440fef95e4e0, type: 3}
+  - name: wish_complete
+    clip: {fileID: 8300000, guid: 5703d6b86ce494f64b1ec558a4eb7a0b, type: 3}
+  - name: wisp_appear
+    clip: {fileID: 8300000, guid: dffc3738d30534095b7e52dc1ebb423f, type: 3}
+  - name: wisp_talk_1
+    clip: {fileID: 8300000, guid: a48a859d4c34144c792a3a5dcb02b809, type: 3}
+  - name: wisp_talk_2
+    clip: {fileID: 8300000, guid: d1411b967c11a4c998a9d9127861f35d, type: 3}
+  sprite: {fileID: 2100000, guid: 086b60c4f46404c198c160960b7b7c8f, type: 2}
+  spriteAdd: {fileID: 2100000, guid: df47b421589704e1ea5ea42289c8a7fa, type: 2}
+  spriteBG: {fileID: 2100000, guid: 7881f4a2a2b8d4511ad86be1b8c84712, type: 2}
+  ground: {fileID: 2100000, guid: cf98d3be83118464d976b741ba5f121e, type: 2}
+  ghostIsland: {fileID: 2100000, guid: b3a1c8a212a71498e8a17ce4649f8a1b, type: 2}
+  skySea: {fileID: 2100000, guid: 520b582d313bb46bfb13adb8525c27a4, type: 2}
+  particle: {fileID: 2100000, guid: 5db64eb652e5e495aa849a133b503a5a, type: 2}
+  particleAdd: {fileID: 2100000, guid: 10c139079aeca4dd48e90d943583fe37, type: 2}
+  font: {fileID: 12800000, guid: 1471ceaacfd9d44958b43db9c3936361, type: 3}
+  fontBold: {fileID: 12800000, guid: 6c9a87e9883f64d41b5406c9ee0362d1, type: 3}
+  volume: {fileID: 11400000, guid: caf9c8b6528c343b89d2e230af907e1a, type: 2}

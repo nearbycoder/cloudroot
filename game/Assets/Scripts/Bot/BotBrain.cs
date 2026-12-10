@@ -1,0 +1,580 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Cloudroot
+{
+    public class BotInput : IInputSource
+    {
+        public Vector2 move; public bool action, interact, dash, eat;
+        bool last;
+        public InputFrame Read()
+        {
+            var f = new InputFrame { move = move, action = action, interact = interact, dash = dash, eat = eat };
+            f.actionPressed = action && !last; last = action;
+            interact = dash = eat = false;
+            return f;
+        }
+    }
+
+    /// <summary>
+    /// Autopilot that plays Cloudroot through the same input + command layer as a human.
+    /// Launch with: -bot [-botTime 3600] [-timeScale 8] [-botShots 90] [-botOut dir] [-seed N] [-nosave]
+    /// </summary>
+    public class BotBrain : MonoBehaviour
+    {
+        enum Kind { None, Harvest, Build, Visit, Deliver, Fight, Collect }
+        class Task
+        {
+            public Kind kind; public ResourceNode node; public Structure structure; public StructureDef def; public Vector2Int tile;
+            public Wisp wisp; public Gloomling enemy; public Drop drop; public float started; public string why;
+            public List<ResourceNode> clear;
+        }
+
+        Game g;
+        BotInput input;
+        public BotMetrics metrics;
+        Task task;
+        List<Vector3> path; int pathIdx;
+        float decideT, stuckT, repathT, uiTourT = 45f, taskTime;
+        Vector3 lastPos;
+        int stuckCount;
+        readonly Dictionary<object, float> blacklist = new Dictionary<object, float>();
+        float timeLimit;
+        bool ended;
+
+        static readonly string[] SkillOrder =
+        {
+            "sturdy_swing", "smithing", "hearthcraft", "weaving", "trading", "haggler", "glimsmith", "lantern_lore",
+            "green_thumb", "quick_fire", "vitality", "automation", "treasure_sense", "magnet_paws", "banking", "mending",
+            "lucky_harvest", "starcaller", "efficient_fuel", "tycoon", "sky_dash", "wild_bounty", "skyheart", "master_crafter"
+        };
+
+        public void Begin()
+        {
+            g = Game.I;
+            input = new BotInput();
+            g.player.input = input;
+            timeLimit = Args.Float("-botTime", 1800f);
+            Time.timeScale = Args.Float("-timeScale", 6f);
+            Time.maximumDeltaTime = 0.1f * Time.timeScale;
+            metrics = gameObject.AddComponent<BotMetrics>();
+            metrics.Init(this);
+            lastPos = g.player.transform.position;
+        }
+
+        void Update()
+        {
+            if (g == null || ended) return;
+            if (g.state == GameState.Victory) { metrics.Shot("victory"); g.ui.ClosePanel(); g.ContinueAfterVictory(); }
+            if (g.state != GameState.Playing) return;
+            if (g.playTime >= timeLimit) { End("time limit"); return; }
+            float dt = Time.deltaTime;
+            foreach (var k in blacklist.Keys.ToList()) { blacklist[k] -= dt; if (blacklist[k] <= 0) blacklist.Remove(k); }
+            UiTour(dt);
+            if (g.ui.PanelOpen) return;
+            decideT -= dt;
+            if (task == null || decideT <= 0) { decideT = 0.6f; Housekeeping(); if (task == null || Interruptible()) Decide(); }
+            Execute(dt);
+        }
+
+        void End(string why)
+        {
+            ended = true;
+            input.move = Vector2.zero; input.action = false;
+            metrics.Finish(why);
+        }
+
+        // ---------------- needs ----------------
+        Dictionary<string, int> Needs()
+        {
+            var n = new Dictionary<string, int>();
+            void Need(string id, int c) { n.TryGetValue(id, out int v); n[id] = v + c; }
+            Need("wood", 25); Need("stone", 20); Need("coal", 8); Need("berry", 6);
+            var b = NextBuild();
+            if (b != null) foreach (var a in b.cost) Need(a.id, a.n);
+            var tool = NextToolRecipe();
+            if (tool != null) foreach (var a in tool.inputs) Need(a.id, a.n);
+            foreach (var w in Wisp.All) if (w) Need(w.item, w.count);
+            if (g.prog.Has("skyheart") && g.CountStructures("beacon") == 0) foreach (var a in Db.Structures["beacon"].cost) Need(a.id, a.n);
+            // expand shortfalls of craftable items into their raw ingredients (glass -> sand + coal, steel -> iron ore + ember core ...)
+            var open = new Queue<(string id, int depth)>();
+            foreach (var id in n.Keys.ToList()) open.Enqueue((id, 0));
+            var expanded = new HashSet<string>();
+            while (open.Count > 0)
+            {
+                var (id, depth) = open.Dequeue();
+                if (depth >= 3 || !expanded.Add(id)) continue;
+                int shortfall = n[id] - g.inv.Get(id);
+                if (shortfall <= 0) continue;
+                var r = Db.Recipes.Find(x => x.output == id && !x.isTool && !x.isSkillPoint && x.output != "glim");
+                if (r == null) continue;
+                int times = Mathf.CeilToInt(shortfall / (float)Mathf.Max(1, r.outCount));
+                foreach (var a in r.inputs) { Need(a.id, a.n * times); open.Enqueue((a.id, depth + 1)); }
+            }
+            return n;
+        }
+
+        float Weight(string item, Dictionary<string, int> needs)
+        {
+            int have = g.inv.Get(item);
+            needs.TryGetValue(item, out int need);
+            float w = have < need ? 2.2f + (need - have) * 0.04f : 0.35f;
+            if (item == "gold_ore") w += 2.5f;
+            if (item == "glim") w = 3f;
+            if (item == "star_shard") w = 5f;
+            if (item == "berry" && g.player.energy < g.player.MaxEnergy * 0.4f && g.inv.Get("berry") < 4) w += 2f;
+            return w;
+        }
+
+        // ---------------- planning ----------------
+        StructureDef NextBuild()
+        {
+            var plan = new List<(string id, int count)>
+            {
+                ("kiln", 1), ("mint", 1), ("workbench", 1), ("cookpot", 1), ("loom", 1), ("market", 1),
+                ("kiln", g.islandsBought >= 3 ? 2 : 1), ("lantern", Mathf.Min(8, g.islandsBought)), ("drone_hut", Mathf.Min(4, 1 + g.islandsBought / 4)),
+                ("vault", Mathf.Min(3, g.islandsBought / 5)), ("mint", g.islandsBought >= 6 ? 2 : 1), ("star_shrine", 1), ("beacon", 1),
+            };
+            foreach (var (id, count) in plan)
+            {
+                var d = Db.Structures[id];
+                if (!g.CanBuild(d)) continue;
+                if (g.CountStructures(id) >= count) continue;
+                return d;
+            }
+            return null;
+        }
+
+        RecipeDef NextToolRecipe()
+        {
+            foreach (var r in Db.RecipesFor("workbench"))
+            {
+                if (!r.isTool) continue;
+                var t = Db.ToolById(r.output);
+                if (t.tier == g.player.toolTier + 1) return r;
+            }
+            return null;
+        }
+
+        bool Interruptible() => task == null || task.kind == Kind.Harvest || task.kind == Kind.Collect;
+
+        void Housekeeping()
+        {
+            // skills
+            if (g.prog.skillPoints > 0)
+                foreach (var id in SkillOrder) if (g.prog.CanLearn(Db.Skills[id])) { g.LearnSkill(id); break; }
+            // eat
+            if (g.player.energy < g.player.MaxEnergy * 0.25f || (g.player.hp <= 2 && g.player.hp < g.player.maxHp))
+            {
+                var f = g.BestFood();
+                if (f != null) g.Eat(f);
+            }
+            // buy islands (pick the most useful purchasable one)
+            Island best = null; float bestScore = float.MinValue;
+            foreach (var isl in g.world.islands)
+            {
+                if (!g.world.IsPurchasable(isl)) continue;
+                float s = -(isl.Center.magnitude) * 0.05f;
+                if (!g.biomesReached.Contains(isl.biome)) s += 3f;
+                if (s > bestScore) { bestScore = s; best = isl; }
+            }
+            if (best != null && g.inv.Get("glim") >= g.IslandCost(best)) g.BuyIsland(best);
+        }
+
+        void Decide()
+        {
+            var p = g.player;
+            if (p.dead) { task = null; return; }
+            Vector3 pp = p.transform.position;
+
+            // fight nearby gloomlings
+            foreach (var e in Gloomling.All)
+                if (e && (e.Pos - pp).magnitude < 4.5f) { SetTask(new Task { kind = Kind.Fight, enemy = e, why = "fight" }); return; }
+
+            // deliver wishes
+            foreach (var w in Wisp.All)
+                if (w && g.inv.Get(w.item) >= w.count && !Black(w)) { SetTask(new Task { kind = Kind.Deliver, wisp = w, why = "wish" }); return; }
+
+            // build
+            var b = NextBuild();
+            if (b != null && g.inv.Has(b.cost))
+            {
+                var spot = FindBuildSpot(b, out var clear);
+                if (spot.HasValue) { SetTask(new Task { kind = Kind.Build, def = b, tile = spot.Value, clear = clear, why = "build " + b.id }); return; }
+            }
+
+            // crafting visits
+            var visit = PickVisit();
+            if (visit != null) { SetTask(new Task { kind = Kind.Visit, structure = visit, why = "visit " + visit.def.id }); return; }
+
+            // collect loose drops nearby
+            Drop nearest = null; float nd = 7f;
+            foreach (var d in Drop.All) { if (!d) continue; float dd = (d.transform.position - pp).magnitude; if (dd < nd && dd > g.player.PickupRadius * 0.8f) { nd = dd; nearest = d; } }
+            if (nearest != null && task?.kind != Kind.Harvest) { SetTask(new Task { kind = Kind.Collect, drop = nearest, why = "collect" }); return; }
+
+            // harvest
+            if (task != null && task.kind == Kind.Harvest && task.node != null && !task.node.dead && Time.time - task.started < 30f) return;
+            var node = PickNode();
+            if (node != null) { SetTask(new Task { kind = Kind.Harvest, node = node, why = "harvest " + node.def.id }); return; }
+            task = null;
+        }
+
+        void SetTask(Task t)
+        {
+            if (task != null && t.kind == task.kind && t.node == task.node && t.structure == task.structure && t.wisp == task.wisp && t.enemy == task.enemy && t.drop == task.drop) return;
+            t.started = Time.time;
+            task = t; path = null; pathIdx = 0; repathT = 0; stuckT = 0; stuckCount = 0; taskTime = 0;
+        }
+
+        bool Black(object o) => o != null && blacklist.ContainsKey(o);
+
+        ResourceNode PickNode()
+        {
+            var needs = Needs();
+            var p = g.player;
+            Vector3 pp = p.transform.position;
+            ResourceNode best = null; float bestU = 0;
+            int dmg = p.Damage;
+            foreach (var n in g.world.nodes)
+            {
+                if (n.dead || Black(n) || n.island == null || !n.island.ready) continue;
+                float value = 0;
+                foreach (var d in n.def.drops) value += d.chance * (d.min + d.max) * 0.5f * Weight(d.item, needs);
+                if (n.def.id == "chest") value += 25f;
+                value += n.def.xp * 0.15f;
+                float dist = (n.Pos - pp).magnitude;
+                float time = Mathf.Ceil(n.hp / (float)dmg) * Balance.SwingTime + dist / Balance.MoveSpeed * 1.3f + 0.5f;
+                float u = value / time;
+                if (u > bestU) { bestU = u; best = n; }
+            }
+            return best;
+        }
+
+        Structure PickVisit()
+        {
+            Structure best = null; float bestScore = 0;
+            Vector3 pp = g.player.transform.position;
+            foreach (var s in Structure.All)
+            {
+                if (s == null || Black(s)) continue;
+                int work = PlanCrafts(s, false);
+                if (work <= 0) continue;
+                float score = work / (2f + Game.DistToStructure(s, pp));
+                if (score > bestScore) { bestScore = score; best = s; }
+            }
+            return best;
+        }
+
+        /// <summary>Count (or actually queue, when doIt) the crafts the bot wants at this structure.</summary>
+        int PlanCrafts(Structure s, bool doIt)
+        {
+            if (s.queue.Count >= 4 && s.def.id != "market") return 0;
+            var inv = g.inv;
+            var needs = Needs();
+            int total = 0;
+            int Q(string output, int times, string recipeId = null)
+            {
+                if (times <= 0) return 0;
+                var r = Db.Recipes.Find(x => x.structure == s.def.id && (recipeId != null ? x.id == recipeId : x.output == output));
+                if (r == null) return 0;
+                times = Mathf.Min(times, inv.MaxTimes(r.inputs), 12);
+                if (times <= 0) return 0;
+                if (doIt) times = g.QueueRecipe(s, r, times);
+                total += times;
+                return times;
+            }
+            int NeedOf(string id) { needs.TryGetValue(id, out int v); return Mathf.Max(0, v - inv.Get(id)); }
+            switch (s.def.id)
+            {
+                case "kiln":
+                    Q("gold_ingot", inv.Get("gold_ore") / 2);
+                    Q("iron_ingot", Mathf.Min(inv.Get("iron_ore") / 2, NeedOf("iron_ingot") + 2));
+                    if (inv.Get("coal") < 6 && inv.Get("wood") > 12) Q("coal", 3);
+                    if (NeedOf("brick") > 0 || inv.Get("brick") < 6) Q("brick", Mathf.Min((inv.Get("stone") - 8) / 2, NeedOf("brick") + 4));
+                    if (inv.Get("clay") >= 2) Q(null, inv.Get("clay") / 2, "kiln:brick_clay");
+                    if (NeedOf("glass") > 0) Q("glass", NeedOf("glass"));
+                    break;
+                case "mint":
+                    Q("glim", inv.Get("gold_ingot") - (NeedOf("gold_ingot") > 0 ? 0 : 0) - Reserve("gold_ingot"));
+                    break;
+                case "workbench":
+                    var tool = NextToolRecipe();
+                    if (tool != null && inv.Has(tool.inputs)) { if (doIt) g.QueueRecipe(s, tool, 1); total++; }
+                    if (NeedOf("gear") > 0) Q("gear", NeedOf("gear"));
+                    if (NeedOf("steel") > 0) Q("steel", NeedOf("steel"));
+                    break;
+                case "cookpot":
+                    int food = inv.Get("jam") + inv.Get("stew");
+                    if (food < 6) { Q("jam", 3); Q("stew", 3); }
+                    break;
+                case "loom":
+                    if (NeedOf("thread") > 0 || inv.Get("fiber") > 40) Q("thread", Mathf.Max(NeedOf("thread"), (inv.Get("fiber") - 30) / 3));
+                    break;
+                case "star_shrine":
+                    if (inv.Get("star_shard") >= 2 + NeedOf("star_shard") + 2) Q("skill_point", 1);
+                    break;
+                case "market":
+                    foreach (var kv in inv.All().ToList())
+                    {
+                        int keep = SellKeep(kv.Key, needs);
+                        if (keep < 0 || kv.Value <= keep) continue;
+                        if (doIt) g.Sell(kv.Key, kv.Value - keep);
+                        total++;
+                    }
+                    break;
+            }
+            return total;
+        }
+
+        int Reserve(string id)
+        {
+            int r = 0;
+            var b = NextBuild();
+            if (b != null) foreach (var a in b.cost) if (a.id == id) r += a.n;
+            var t = NextToolRecipe(); if (t != null) foreach (var a in t.inputs) if (a.id == id) r += a.n;
+            return r;
+        }
+
+        int SellKeep(string id, Dictionary<string, int> needs)
+        {
+            if (id == "glim" || id == "star_shard" || id == "gold_ore" || id == "gold_ingot") return -1;
+            var d = Db.Item(id); if (d == null) return -1;
+            needs.TryGetValue(id, out int need);
+            int keep = Mathf.Max(need, 40);
+            if (d.IsFood) keep = Mathf.Max(keep, 12);
+            return keep;
+        }
+
+        Vector2Int? FindBuildSpot(StructureDef d, out List<ResourceNode> clear)
+        {
+            clear = null;
+            int s = d.size;
+            Vector2Int? best = null; float bestD = float.MaxValue;
+            Vector2Int? bestC = null; float bestCD = float.MaxValue; List<ResourceNode> bestClear = null;
+            foreach (var isl in g.world.islands)
+            {
+                if (!isl.ready) continue;
+                var o = World.IslandOrigin(isl.ix, isl.iz);
+                Vector3 anchor = d.id == "lantern" ? isl.Center : Vector3.zero;
+                if (d.id == "lantern" && LanternOn(isl)) continue;
+                for (int tx = 0; tx <= World.T - s; tx++)
+                    for (int tz = 0; tz <= World.T - s; tz++)
+                    {
+                        var t = new Vector2Int(o.x + tx, o.y + tz);
+                        Vector3 c = World.TileCenter(t) + new Vector3((s - 1) * 0.5f, 0, (s - 1) * 0.5f);
+                        float dist = (c - anchor).magnitude + (isl == g.world.Home ? 0 : 6f);
+                        if (d.id != "lantern" && !NextToPath(tx, tz, s)) dist += 3f;
+                        if (g.world.CanPlace(t.x, t.y, s, out _)) { if (dist < bestD) { bestD = dist; best = t; } }
+                        else if (dist + 4f < bestCD)
+                        {
+                            var nodes = BlockingNodes(t, s);
+                            if (nodes != null) { bestCD = dist + 4f; bestC = t; bestClear = nodes; }
+                        }
+                    }
+                if (d.id == "lantern" && best.HasValue) break;
+            }
+            if (best.HasValue && bestD <= bestCD) return best;
+            if (bestC.HasValue) { clear = bestClear; return bestC; }
+            return best;
+        }
+
+        static bool NextToPath(int tx, int tz, int s) { for (int i = 0; i < s; i++) { if (tx + i == World.H - 1 || tx + i == World.H + 1 || tz + i == World.H - 1 || tz + i == World.H + 1) return true; } return false; }
+
+        bool LanternOn(Island isl) { foreach (var st in Structure.All) if (st && st.def.id == "lantern" && st.island == isl) return true; return isl == g.world.Home; }
+
+        List<ResourceNode> BlockingNodes(Vector2Int t, int s)
+        {
+            var list = new List<ResourceNode>();
+            for (int x = 0; x < s; x++)
+                for (int z = 0; z < s; z++)
+                {
+                    var isl = g.world.IslandOfTile(t.x + x, t.y + z, out int tx, out int tz);
+                    if (isl == null || !isl.ready || World.Trimmed(tx, tz) || World.IsPathTile(tx, tz)) return null;
+                    var o = g.world.Occupant(t.x + x, t.y + z);
+                    if (o is Structure) return null;
+                    if (o is ResourceNode n) list.Add(n);
+                }
+            return list;
+        }
+
+        // ---------------- execution ----------------
+        void Execute(float dt)
+        {
+            input.action = false;
+            input.move = Vector2.zero;
+            var p = g.player;
+            if (task == null || p.dead) return;
+            taskTime += dt;
+            Vector3 pp = p.transform.position;
+            switch (task.kind)
+            {
+                case Kind.Harvest:
+                    if (task.node == null || task.node.dead) { task = null; decideT = 0; return; }
+                    if (InReach(task.node)) { p.preferTarget = task.node; Face(task.node.Pos); input.action = true; Unstick(); }
+                    else MoveTo(task.node.tile, true);
+                    if (taskTime > 40f) Fail(task.node, "harvest timeout");
+                    break;
+                case Kind.Fight:
+                    if (task.enemy == null) { task = null; decideT = 0; return; }
+                    if ((task.enemy.Pos - pp).magnitude < Balance.Reach) { Face(task.enemy.Pos); input.action = true; Unstick(); }
+                    else Steer(task.enemy.Pos);
+                    if (taskTime > 15f) task = null;
+                    break;
+                case Kind.Collect:
+                    if (task.drop == null) { task = null; decideT = 0; return; }
+                    Steer(task.drop.transform.position);
+                    if (taskTime > 4f) task = null;
+                    break;
+                case Kind.Deliver:
+                    if (task.wisp == null) { task = null; return; }
+                    if ((task.wisp.Pos - pp).magnitude < 2.2f) { g.DeliverWish(task.wisp); task = null; decideT = 0; }
+                    else MoveTo(World.ToTile(task.wisp.Pos), true);
+                    if (taskTime > 60f) Fail(task.wisp, "deliver timeout");
+                    break;
+                case Kind.Visit:
+                    if (task.structure == null) { task = null; return; }
+                    if (Game.DistToStructure(task.structure, pp) < 2.4f)
+                    {
+                        PlanCrafts(task.structure, true);
+                        g.Log("bot visit " + task.structure.def.id);
+                        task = null; decideT = 0;
+                    }
+                    else MoveTo(NearestFootprintTile(task.structure, pp), true);
+                    if (task != null && taskTime > 60f) Fail(task.structure, "visit timeout");
+                    break;
+                case Kind.Build:
+                    if (task.clear != null)
+                    {
+                        task.clear.RemoveAll(n => n == null || n.dead);
+                        if (task.clear.Count > 0)
+                        {
+                            var n = task.clear[0];
+                            if (InReach(n)) { p.preferTarget = n; Face(n.Pos); input.action = true; Unstick(); }
+                            else MoveTo(n.tile, true);
+                            if (taskTime > 90f) { Fail(null, "clear timeout"); }
+                            return;
+                        }
+                    }
+                    Vector3 c = World.TileCenter(task.tile);
+                    if ((c - pp).magnitude < 7f)
+                    {
+                        if (!g.world.CanPlace(task.tile.x, task.tile.y, task.def.size, out _)) { task = null; return; }
+                        // don't build on top of ourselves
+                        var st = g.PlaceStructure(task.def, task.tile);
+                        if (st == null) g.Log("bot build failed " + task.def.id);
+                        else if (st.def.id == "beacon") metrics.Shot("beacon");
+                        task = null; decideT = 0;
+                    }
+                    else MoveTo(task.tile, true);
+                    if (task != null && taskTime > 90f) Fail(null, "build timeout");
+                    break;
+            }
+        }
+
+        bool InReach(ResourceNode n) => (n.Pos - g.player.transform.position).magnitude <= Balance.Reach + n.BlockRadius - 0.05f;
+
+        void Face(Vector3 target)
+        {
+            Vector3 d = target - g.player.transform.position; d.y = 0;
+            if (d.sqrMagnitude > 0.001f) g.player.facing = d.normalized;
+        }
+
+        Vector2Int NearestFootprintTile(Structure s, Vector3 from)
+        {
+            Vector2Int best = s.tile; float bd = float.MaxValue;
+            for (int x = 0; x < s.def.size; x++)
+                for (int z = 0; z < s.def.size; z++)
+                {
+                    var t = new Vector2Int(s.tile.x + x, s.tile.y + z);
+                    float d = (World.TileCenter(t) - from).sqrMagnitude;
+                    if (d < bd) { bd = d; best = t; }
+                }
+            return best;
+        }
+
+        void MoveTo(Vector2Int goal, bool adjacent)
+        {
+            var p = g.player;
+            repathT -= Time.deltaTime;
+            if (path == null || repathT <= 0)
+            {
+                repathT = 2.5f;
+                path = g.world.FindPath(p.transform.position, goal, adjacent);
+                pathIdx = 0;
+                if (path == null)
+                {
+                    // walled in by nodes? chop the first one in the way instead of giving up
+                    var blocker = g.world.FirstBlockingNode(p.transform.position, goal, adjacent);
+                    if (blocker != null && blocker != task?.node && !Black(blocker))
+                    {
+                        if (InReach(blocker)) { SetTask(new Task { kind = Kind.Harvest, node = blocker, why = "dig out" }); return; }
+                        var bp = g.world.FindPath(p.transform.position, blocker.tile, true);
+                        if (bp != null) { SetTask(new Task { kind = Kind.Harvest, node = blocker, why = "dig out" }); return; }
+                    }
+                    Fail(task?.node ?? (object)task?.structure ?? task?.wisp, "no path");
+                    return;
+                }
+            }
+            if (pathIdx >= path.Count) { Steer(World.TileCenter(goal)); return; }
+            Vector3 wp = path[pathIdx];
+            Vector3 d = wp - p.transform.position; d.y = 0;
+            if (d.magnitude < 0.3f) { pathIdx++; return; }
+            Steer(wp);
+        }
+
+        void Steer(Vector3 target)
+        {
+            var p = g.player;
+            Vector3 d = target - p.transform.position; d.y = 0;
+            if (d.sqrMagnitude < 0.0025f) return;
+            Vector3 n = d.normalized;
+            input.move = new Vector2(n.x, n.z);
+            // stuck detection
+            stuckT += Time.deltaTime;
+            if (stuckT > 2.5f)
+            {
+                float moved = (p.transform.position - lastPos).magnitude;
+                lastPos = p.transform.position;
+                stuckT = 0;
+                if (moved < 0.3f)
+                {
+                    stuckCount++;
+                    path = null; // repath
+                    if (stuckCount >= 3) Fail(task?.node ?? (object)task?.structure ?? task?.wisp, "stuck");
+                }
+                else stuckCount = 0;
+            }
+        }
+
+        void Unstick() { stuckT = 0; lastPos = g.player.transform.position; stuckCount = 0; }
+
+        void Fail(object target, string why)
+        {
+            metrics.Problem(why + " " + (task != null ? task.why : "") + " at " + g.player.transform.position.ToString("F1"));
+            if (target != null) blacklist[target] = 30f;
+            task = null; path = null; decideT = 0;
+        }
+
+        // ---------------- UI tour (exercises every panel for exceptions & screenshots) ----------------
+        int tourStep;
+        void UiTour(float dt)
+        {
+            if (!Args.Has("-botUiTour")) return;
+            uiTourT -= dt;
+            if (uiTourT > 0) return;
+            uiTourT = 120f;
+            var ui = g.ui;
+            switch (tourStep++ % 6)
+            {
+                case 0: ui.SendMessage("OpenBuild"); break;
+                case 1: ui.SendMessage("OpenSkills"); break;
+                case 2: ui.SendMessage("OpenBag"); break;
+                case 3: ui.SendMessage("OpenMap"); break;
+                case 4: { var s = Structure.All.FirstOrDefault(x => x && x.def.id == "kiln"); if (s) ui.OpenStructure(s); else ui.SendMessage("OpenMap"); break; }
+                case 5: { var s = Structure.All.FirstOrDefault(x => x && x.def.id == "market"); if (s) ui.OpenStructure(s); else ui.SendMessage("OpenSkills"); break; }
+            }
+            metrics.Shot("ui" + tourStep, () => ui.ClosePanel());
+        }
+    }
+}

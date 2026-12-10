@@ -1,0 +1,13 @@
+{
+  "name": "Cloudroot.Editor",
+  "rootNamespace": "Cloudroot.EditorTools",
+  "references": [
+    "Cloudroot",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Universal.Editor",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "autoReferenced": true
+}
