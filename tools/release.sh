@@ -7,11 +7,13 @@
 #    first failure. Each platform's previous build output under Builds/<platform>/ is removed first,
 #    so nothing stale ends up in a release.
 # 2. Packages into Builds/release/:
-#      Cloudroot-<version>-mac.zip        (ditto, so the .app bundle survives)
-#      Cloudroot-<version>-windows.zip
-#      Cloudroot-<version>-linux.zip
-#      Cloudroot-<version>-android.apk
-#      Cloudroot-<version>-SHA256SUMS.txt
+#      Cloudroot-Mac.zip        (ditto, so the .app bundle survives)
+#      Cloudroot-Windows.zip
+#      Cloudroot-Linux.zip
+#      Cloudroot-Android.apk
+#      Cloudroot-SHA256SUMS.txt
+#    The names carry no version, so https://github.com/<repo>/releases/latest/download/<name>
+#    always points at the newest build (the website's download buttons rely on this).
 #    *_BurstDebugInformation_DoNotShip and *_BackUpThisFolder_ButDontShipItWithYourGame folders
 #    are left out of the zips.
 # 3. Prints each artifact's size and sha256.
@@ -41,7 +43,7 @@ BUILDS="$ROOT/Builds"
 OUT="$BUILDS/release"
 NOTES="$ROOT/docs/release-notes.md"
 TAG="v$VERSION"
-NAME="Cloudroot-$VERSION"
+NAME="Cloudroot"
 DO_NOT_SHIP=('*_BurstDebugInformation_DoNotShip' '*_BackUpThisFolder_ButDontShipItWithYourGame')
 
 for tool in ditto zip zipinfo shasum; do command -v "$tool" >/dev/null || die "$tool not found (this script runs on macOS)"; done
@@ -82,7 +84,7 @@ build Android BuildAndroid "$BUILDS/android/Cloudroot.apk" \
 # --- 2. Package -------------------------------------------------------------------------------
 echo "==> Packaging into ${OUT#"$ROOT"/}"
 mkdir -p "$OUT"
-rm -f "$OUT/$NAME"-*
+rm -f "$OUT/$NAME"-*  # this and earlier releases' artifacts
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cloudroot-release.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -108,15 +110,15 @@ package_zip() {   # package_zip <build dir> <top-level name inside the zip> <zip
   if grep -qE '_DoNotShip|_ButDontShipItWithYourGame' < <(zipinfo -1 "$zipfile"); then die "$zipfile still contains do-not-ship files"; fi
 }
 
-package_zip "$BUILDS/mac/Cloudroot.app" Cloudroot.app "$OUT/$NAME-mac.zip" ditto
-# Windows and Linux unzip into a versioned folder, e.g. Cloudroot-1.0.0-windows/Cloudroot.exe.
-package_zip "$BUILDS/windows" "$NAME-windows" "$OUT/$NAME-windows.zip"
-package_zip "$BUILDS/linux"   "$NAME-linux"   "$OUT/$NAME-linux.zip"
-cp "$BUILDS/android/Cloudroot.apk" "$OUT/$NAME-android.apk"
+package_zip "$BUILDS/mac/Cloudroot.app" Cloudroot.app "$OUT/$NAME-Mac.zip" ditto
+# Windows and Linux unzip into their own folder, e.g. Cloudroot-Windows/Cloudroot.exe.
+package_zip "$BUILDS/windows" "$NAME-Windows" "$OUT/$NAME-Windows.zip"
+package_zip "$BUILDS/linux"   "$NAME-Linux"   "$OUT/$NAME-Linux.zip"
+cp "$BUILDS/android/Cloudroot.apk" "$OUT/$NAME-Android.apk"
 
-ARTIFACTS=("$OUT/$NAME-mac.zip" "$OUT/$NAME-windows.zip" "$OUT/$NAME-linux.zip" "$OUT/$NAME-android.apk")
+ARTIFACTS=("$OUT/$NAME-Mac.zip" "$OUT/$NAME-Windows.zip" "$OUT/$NAME-Linux.zip" "$OUT/$NAME-Android.apk")
 SUMS="$OUT/$NAME-SHA256SUMS.txt"
-(cd "$OUT" && shasum -a 256 "$NAME-mac.zip" "$NAME-windows.zip" "$NAME-linux.zip" "$NAME-android.apk") > "$SUMS"
+(cd "$OUT" && shasum -a 256 "$NAME-Mac.zip" "$NAME-Windows.zip" "$NAME-Linux.zip" "$NAME-Android.apk") > "$SUMS"
 
 # --- 3. Report --------------------------------------------------------------------------------
 echo

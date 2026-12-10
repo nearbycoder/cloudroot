@@ -13,12 +13,12 @@ ElevenLabs. The game is free and open source under the MIT license:
 
 | Platform | File | Requires |
 |---|---|---|
-| macOS (Apple Silicon and Intel) | `…-mac.zip` | macOS 12 or later |
-| Windows | `…-windows.zip` | 64-bit Windows 10 or 11 |
-| Linux | `…-linux.zip` | 64-bit x86 desktop Linux |
-| Android | `…-android.apk` | Android 8.0 or later, 64-bit ARM |
+| macOS (Apple Silicon and Intel) | `Cloudroot-Mac.zip` | macOS 12 or later |
+| Windows | `Cloudroot-Windows.zip` | 64-bit Windows 10 or 11 |
+| Linux | `Cloudroot-Linux.zip` | 64-bit x86 desktop Linux |
+| Android | `Cloudroot-Android.apk` | Android 8.0 or later, 64-bit ARM |
 
-`…-SHA256SUMS.txt` lists each file's SHA-256 checksum.
+`Cloudroot-SHA256SUMS.txt` lists each file's SHA-256 checksum.
 
 ## Installing
 
