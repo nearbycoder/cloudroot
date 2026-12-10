@@ -143,7 +143,7 @@ namespace Cloudroot
             if (near != null && !touchMode)
             {
                 promptEl.style.display = DisplayStyle.Flex;
-                if (near is Structure ns) { promptLabel.text = "E  Use " + ns.def.name; Place(promptEl, ns.Center + Vector3.up * (ns.def.size > 1 ? 3.3f : 2.4f)); }
+                if (near is Structure ns) { promptLabel.text = "E  Use " + ns.def.name; Place(promptEl, ns.LabelAnchor); }
                 else if (near is Wisp nw) { promptLabel.text = g.inv.Get(nw.item) >= nw.count ? "E  Grant wish" : "E  Talk"; Place(promptEl, nw.Pos + Vector3.up * 2.4f); }
             }
             else promptEl.style.display = DisplayStyle.None;
