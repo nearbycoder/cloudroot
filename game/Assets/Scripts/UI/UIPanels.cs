@@ -23,19 +23,27 @@ namespace Cloudroot
             openPanelId = id;
             var bg = E("fill modal-bg center", modalLayer, true);
             bg.style.flexDirection = FlexDirection.Column;
-            bg.RegisterCallback<PointerDownEvent>(e => { if (e.target == bg) ClosePanel(); });
+            bg.RegisterCallback<PointerDownEvent>(e => { if (e.target == bg) BackFromPanel(); });
             var panel = E("panel", bg, true);
             panel.style.width = width;
             if (height > 0) panel.style.height = height;
             panel.style.maxHeight = new Length(94, LengthUnit.Percent);
-            var head = E("row", panel);
+            var head = E("row panel-head", panel);
             var tl = L(title, "panel-title", head);
             if (!string.IsNullOrEmpty(sub)) { var s = L(sub, "panel-sub", panel); s.style.marginTop = -6; }
-            var close = new Button(() => { Sfx.Play("ui_close", null, 0.05f, 0.7f); ClosePanel(); }) { text = "x" };
+            var close = new Button { text = "x" };
+            BindChoice(close, BackFromPanel);
             close.AddToClassList("close-btn");
             panel.Add(close);
             panelContent = E("col grow", panel);
-            rebuildPanel = () => { panelUpdaters.Clear(); panelContent.Clear(); build(panelContent); RunUpdaters(); };
+            rebuildPanel = () =>
+            {
+                panelUpdaters.Clear();
+                panelContent.Clear();
+                build(panelContent);
+                RunUpdaters();
+                SetChoices(panelContent, close);
+            };
             rebuildPanel();
             openPanel = bg;
             panel.style.scale = new Scale(new Vector3(0.85f, 0.85f, 1));
@@ -50,10 +58,26 @@ namespace Cloudroot
         void RefreshPanel() => RunUpdaters();
         void Rebuild() => rebuildPanel?.Invoke();
 
+        void BackFromPanel()
+        {
+            Sfx.Play("ui_close", null, 0.05f, 0.7f);
+            bool settings = openPanelId == "settings";
+            bool paused = Game.I.state == GameState.Paused;
+            bool victory = openPanelId == "victory";
+            ClosePanel();
+            if (victory) Game.I.ContinueAfterVictory();
+            if (settings && paused) OpenPause();
+            if (settings) SelectChoice(choices.FindIndex(e => e is Button b && b.text == "Settings"));
+        }
+
         public void ClosePanel(bool sound = false)
         {
-            if (openPanel != null) openPanel.RemoveFromHierarchy();
-            openPanel = null; openPanelId = null; rebuildPanel = null; openStructure = null;
+            if (openPanel != null)
+            {
+                openPanel.RemoveFromHierarchy();
+                SetChoices(Game.I.state == GameState.Title ? titleButtons : null);
+            }
+            openPanel = panelContent = null; openPanelId = null; rebuildPanel = null; openStructure = null;
             panelUpdaters.Clear();
             if (Game.I.state == GameState.Paused) Game.I.Pause(false);
         }
@@ -81,7 +105,8 @@ namespace Cloudroot
         }
 
         // ---------------- title ----------------
-        VisualElement titleBox;
+        VisualElement titleBox, titleButtons;
+        bool confirmingNewGame;
         void BuildTitle()
         {
             // soft plum vignette so the logo and buttons read over the busy island backdrop
@@ -93,8 +118,8 @@ namespace Cloudroot
             var logoWrap = E("col center", titleBox);
             L("Cloudroot", "logo", logoWrap);
             L("raise the sky isles · gather · craft · bloom", "tagline", logoWrap);
-            var btns = E("col center", titleBox, false);
-            BuildTitleButtons(btns);
+            titleButtons = E("col center title-actions", titleBox, false);
+            BuildTitleButtons(titleButtons);
             var foot = L($"v{Application.version}  ·  made with Unity + Blender  ·  sound by ElevenLabs  ·  github.com/nearbycoder/cloudroot", "t-tiny t-white", titleBox);
             foot.style.position = Position.Absolute; foot.style.bottom = 14;
         }
@@ -119,6 +144,7 @@ namespace Cloudroot
 
         void BuildTitleButtons(VisualElement btns)
         {
+            confirmingNewGame = false;
             btns.Clear();
             if (SaveSystem.Exists())
             {
@@ -132,38 +158,44 @@ namespace Cloudroot
             B("Settings", "title-btn blue", () => OpenSettings(), btns);
             if (!Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer)
                 B("Quit", "title-btn grey", () => Application.Quit(), btns);
+            SetChoices(btns);
+            SelectChoice(0);
         }
 
         void ConfirmNewGame(VisualElement btns)
         {
+            confirmingNewGame = true;
             btns.Clear();
             L("Start over? Your current sky will be lost.", "t-white", btns).style.marginBottom = 10;
             B("Yes, new game", "title-btn red", () => { SaveSystem.Delete(); Game.I.NewGame(); }, btns);
             B("Cancel", "title-btn grey", () => BuildTitleButtons(btns), btns);
+            SetChoices(btns);
+            SelectChoice(1); // Default to keeping the save, even if confirm is pressed again.
         }
 
         public void ShowTitle(bool on)
         {
             titleLayer.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             hud.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
-            touchLayer.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
+            touchLayer.style.display = on || UsingGamepad ? DisplayStyle.None : DisplayStyle.Flex;
             worldLayer.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
-            if (on) { ClosePanel(); CancelPlacement(); BuildTitleButtons(titleBox[1]); }
+            confirmingNewGame = false;
+            if (on) { ClosePanel(); CancelPlacement(); BuildTitleButtons(titleButtons); }
+            else SetChoices(null);
         }
 
         // ---------------- pause & settings ----------------
         void OpenPause()
         {
             if (Game.I.state != GameState.Playing) return;
-            Game.I.Pause(true);
             OpenPanel("pause", "Paused", "Your progress saves automatically.", c =>
             {
                 var col = E("col center", c);
                 B("Resume", "title-btn", () => ClosePanel(), col);
                 B("Settings", "title-btn blue", () => OpenSettings(), col);
-                B("Save & Quit to Title", "title-btn plum", () => { ClosePanel(); Game.I.QuitToTitle(); }, col);
-            }, 460);
-            Game.I.state = GameState.Paused;
+                B("Save & Quit to Title", "title-btn plum", () => { ClosePanel(); Game.I.QuitToTitle(); }, col).style.fontSize = 25;
+            }, 540);
+            Game.I.Pause(true);
         }
 
         void OpenSettings()
@@ -189,8 +221,10 @@ namespace Cloudroot
                 }
                 var hint = L(touchMode ? "Joystick to move · hold the hand to harvest · pinch to zoom" : "WASD move · hold SPACE / left-click harvest · E use · F eat · B build · K skills · I bag · M map · Shift dash · scroll zoom", "t-small t-dim", c);
                 hint.style.whiteSpace = WhiteSpace.Normal; hint.style.marginTop = 14;
-                if (!fromTitle) B("Back", "grey", () => { ClosePanel(); OpenPause(); }, c).style.alignSelf = Align.Center;
+                hint.AddToClassList("keyboard-hint");
+                if (!fromTitle) B("Back", "grey", BackFromPanel, c).style.alignSelf = Align.Center;
             }, 640);
+            if (!fromTitle) Game.I.state = GameState.Paused;
         }
 
         void Stepper(VisualElement parent, string label, Func<float> get, Action<float> set)
@@ -212,7 +246,7 @@ namespace Cloudroot
             {
                 var grid = E("row", c);
                 grid.style.flexWrap = Wrap.Wrap;
-                grid.style.width = 4 * 248; grid.style.alignSelf = Align.Center;   // left-aligned rows, centred block
+                grid.style.width = 4 * 248 + 12; grid.style.alignSelf = Align.Center;   // left-aligned rows, centred block
                 foreach (var d in Db.StructureList)
                 {
                     bool unlocked = d.reqSkill == null || Game.I.prog.Has(d.reqSkill);
@@ -231,7 +265,7 @@ namespace Cloudroot
                     if (unlocked) CostRow(d.cost, card, panelUpdaters);
                     else L("Learn " + Db.Skills[d.reqSkill].name + " (" + Db.Skills[d.reqSkill].branch + ")", "t-small t-red", card);
                     var def = d;
-                    card.RegisterCallback<ClickEvent>(e =>
+                    BindChoice(card, () =>
                     {
                         if (!Game.I.CanBuild(def)) { Sfx.Play("error"); Toast(unlocked ? "You can't build more of those." : $"Requires the {Db.Skills[def.reqSkill].name} skill.", new Color(1f, 0.75f, 0.6f)); return; }
                         if (!Game.I.inv.Has(def.cost)) { Sfx.Play("error"); Toast("Not enough materials yet.", new Color(1f, 0.75f, 0.6f)); return; }
@@ -268,13 +302,13 @@ namespace Cloudroot
             foot.name = "Footprint";
             foot.transform.localScale = new Vector3(d.size * 1.25f, d.size * 1.25f, 1f);
             ghostRends = new Renderer[] { ghostSprite, foot };
-            placeBar = E("row hud-card", hud, true);
-            placeBar.style.position = Position.Absolute; placeBar.style.bottom = touchMode ? 240 : 120;
-            placeBar.style.left = new Length(50, LengthUnit.Percent); placeBar.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
+            placeBar = E(touchMode ? "row hud-card place-bar touch" : "row hud-card place-bar", hud, true);
             Icon("struct_" + d.id, "icon-m", placeBar);
-            L(touchMode ? $"Place {d.name}: walk to a spot" : $"Place {d.name}: click a spot (Esc cancels)", "t-white", placeBar).style.marginLeft = 8;
-            B("Place", "small", () => TryPlace(), placeBar).style.marginLeft = 12;
-            B("Cancel", "small grey", () => CancelPlacement(), placeBar);
+            L(d.name, "t-white", placeBar).style.marginLeft = 8;
+            var controls = E("row keyboard-hint", placeBar);
+            L(touchMode ? "Walk to a spot" : "Click a spot (Esc cancels)", "t-white", controls).style.marginLeft = 12;
+            B("Place", "small", TryPlace, controls).style.marginLeft = 12;
+            B("Cancel", "small grey", CancelPlacement, controls);
             Game.I.ShowTip("place", "Structures go on green squares — not on the paths.");
         }
 
@@ -294,8 +328,8 @@ namespace Cloudroot
             int s = placing.size;
             Vector3 center;
             var mouse = Mouse.current;
-            bool useMouse = !touchMode && mouse != null && !IsPointerOverUI(mouse.position.ReadValue());
-            if (useMouse && g.player.last.hasAim) center = g.player.last.aim;
+            bool useMouse = !UsingGamepad && !touchMode && mouse != null && !IsPointerOverUI(mouse.position.ReadValue());
+            if (useMouse) center = g.cam.ScreenToGround(mouse.position.ReadValue());
             else center = g.player.transform.position + g.player.facing * (1.0f + s * 0.6f);
             var t = World.ToTile(center - new Vector3((s - 1) * 0.5f, 0, (s - 1) * 0.5f));
             placeTile = t;
@@ -312,7 +346,12 @@ namespace Cloudroot
             if (useMouse && mouse.leftButton.wasPressedThisFrame) TryPlace();
             if (useMouse && mouse.rightButton.wasPressedThisFrame) CancelPlacement();
             var kb = Keyboard.current;
-            if (kb != null && (kb.enterKey.wasPressedThisFrame)) TryPlace();
+            if (kb != null && kb.enterKey.wasPressedThisFrame) TryPlace();
+            if (UsingGamepad && menuInputFrame != Time.frameCount && new PadButtons(Gamepad.current).confirm.wasPressedThisFrame)
+            {
+                menuInputFrame = Time.frameCount;
+                TryPlace();
+            }
         }
 
         void TryPlace()
@@ -405,7 +444,7 @@ namespace Cloudroot
 
         void BuildMarket(VisualElement c, VisualElement info)
         {
-            var hint = L("Tap an item to sell it. Prices shown per item. Scroll for more.", "t-small t-dim", info);
+            var hint = L("Choose how many to sell. Prices shown per item.", "t-small t-dim", info);
             hint.style.whiteSpace = WhiteSpace.Normal; info.style.justifyContent = Justify.Center;
             var sv = new ScrollView(ScrollViewMode.Vertical);
             sv.AddToClassList("scroll");
@@ -462,7 +501,13 @@ namespace Cloudroot
                         var ic = Icon(s.icon, "icon-m", node);
                         if (!g.prog.Has(s.id) && !g.prog.PrereqMet(s)) ic.style.unityBackgroundImageTintColor = new Color(0.5f, 0.5f, 0.55f, 0.5f);
                         var sid = s.id;
-                        node.RegisterCallback<ClickEvent>(e => { selectedSkill = sid; Sfx.Play("ui_click"); Rebuild(); });
+                        BindChoice(node, () =>
+                        {
+                            selectedSkill = sid;
+                            Sfx.Play("ui_click");
+                            Rebuild();
+                            if (UsingGamepad && g.prog.CanLearn(s)) SelectChoice(choices.Count - 1);
+                        });
                     }
                 }
                 var detail = E("card row", c); detail.style.marginTop = 10; detail.style.minHeight = 96;
@@ -473,10 +518,16 @@ namespace Cloudroot
                     L($"{sel.name}  <size=16><color=#7A6E86>{sel.branch} · tier {sel.tier}</color></size>", null, dc).style.fontSize = 24;
                     var dl = L(sel.desc, "t-small", dc); dl.style.whiteSpace = WhiteSpace.Normal;
                     if (g.prog.Has(sel.id)) L("Learned", "t-green", detail);
-                    else if (g.prog.CanLearn(sel)) B("Learn", "gold", () => { if (g.LearnSkill(sel.id)) { Fx.Sparkle(g.player.transform.position + Vector3.up, new Color(1f, 0.9f, 0.5f), 30); Rebuild(); } }, detail);
+                    else if (g.prog.CanLearn(sel)) B("Learn", "gold", () =>
+                    {
+                        if (!g.LearnSkill(sel.id)) return;
+                        Fx.Sparkle(g.player.transform.position + Vector3.up, new Color(1f, 0.9f, 0.5f), 30);
+                        Rebuild();
+                        SelectChoice(choices.FindIndex(e => e.ClassListContains("selected")));
+                    }, detail);
                     else L(!g.prog.PrereqMet(sel) ? "Learn the previous skill first" : "Need a skill point", "t-small t-red", detail);
                 }
-                else L("Tap a skill to see what it does. Level up to earn skill points!", "t-dim", detail);
+                else L("Select a skill to see what it does. Level up to earn skill points!", "t-dim", detail);
             }, 1000);
         }
 
@@ -491,7 +542,8 @@ namespace Cloudroot
                 var tabs = E("row", c);
                 foreach (var (id, name) in new[] { ("items", "Items"), ("feats", "Feats"), ("stats", "Journal") })
                 {
-                    var t = new Button(() => { bagTab = id; Rebuild(); }) { text = name };
+                    var t = new Button { text = name };
+                    BindChoice(t, () => { bagTab = id; Rebuild(); });
                     t.AddToClassList("tab"); if (bagTab == id) t.AddToClassList("active");
                     tabs.Add(t);
                 }
@@ -510,7 +562,7 @@ namespace Cloudroot
                         Icon(id, "icon-l", slot);
                         L(n.ToString("N0"), "slot-count", slot);
                         var iid = id;
-                        slot.RegisterCallback<ClickEvent>(e => { selectedItem = iid; Sfx.Play("ui_click"); Rebuild(); });
+                        BindChoice(slot, () => { selectedItem = iid; Sfx.Play("ui_click"); Rebuild(); });
                     }
                     if (shown == 0) L("Nothing yet — go harvest something!", "t-dim", c);
                     if (selectedItem != null && g.inv.Get(selectedItem) > 0)

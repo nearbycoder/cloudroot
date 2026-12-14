@@ -33,13 +33,13 @@ namespace Cloudroot
         {
             Add("chop", "Chop a tree", "Walk up to a tree and hold SPACE, click it, or hold the action button", () => Harvested("tree"), 1, 1, 2);
             Add("stone", "Gather 10 Stone", "Boulders give stone (and sometimes coal)", () => Got("stone"), 10, 2, 4);
-            Add("kiln", "Build a Kiln", "Open BUILD (B) and place a Kiln", () => G.CountStructures("kiln"), 1, 2, 7);
-            Add("bricks", "Fire 5 Bricks", "Use the Kiln (E or tap it) to fire stone into bricks", () => Crafted("brick"), 5, 2, 5);
+            Add("kiln", "Build a Kiln", "Open Build and choose a spot for your Kiln", () => G.CountStructures("kiln"), 1, 2, 7);
+            Add("bricks", "Fire 5 Bricks", "Use the Kiln to fire stone into bricks", () => Crafted("brick"), 5, 2, 5);
             Add("mint", "Build a Mint", "The Mint presses gold into Glims", () => G.CountStructures("mint"), 1, 5, 10);
             Add("gold", "Smelt a Gold Ingot", "Mine gold rocks, then smelt the ore in the Kiln (needs coal)", () => Crafted("gold_ingot"), 1, 2, 5);
             Add("glims", "Press 6 Glims", "Put the gold ingot in the Mint", () => Crafted("glim"), 6, 0, 5);
-            Add("island", "Raise a new island", "Tap a cloud island's price tag (or open the MAP)", () => G.islandsBought, 1, 5, 0);
-            Add("skill", "Learn a skill", "Level up, then open SKILLS (K)", () => G.prog.learned.Count, 1, 5, 0);
+            Add("island", "Raise a new island", "Choose a price tag on the Sky Map", () => G.islandsBought, 1, 5, 0);
+            Add("skill", "Learn a skill", "Level up, then open Skills", () => G.prog.learned.Count, 1, 5, 0);
             Add("islands3", "Raise 3 islands", "More land means more resources", () => G.islandsBought, 3, 15, 15);
             Add("biome", "Discover a new biome", "Outer islands hold frost, dunes, mire and embers", () => G.biomesReached.Count - 1, 1, 18, 20);
             Add("wish", "Grant a wisp's wish", "Wisps appear on new islands — bring what they ask for", () => G.stats.wishesGranted, 1, 12, 15);

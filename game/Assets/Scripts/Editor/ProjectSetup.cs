@@ -66,7 +66,7 @@ namespace Cloudroot.EditorTools
         {
             PlayerSettings.companyName = "nearbycoder";
             PlayerSettings.productName = "Cloudroot";
-            PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.bundleVersion = "1.1.0";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.nearbycoder.cloudroot");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.nearbycoder.cloudroot");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.nearbycoder.cloudroot");
@@ -88,7 +88,7 @@ namespace Cloudroot.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
-            PlayerSettings.Android.bundleVersionCode = 1;
+            PlayerSettings.Android.bundleVersionCode = 2;
             PlayerSettings.iOS.buildNumber = "1";
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Low);
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/AppIcon.png");

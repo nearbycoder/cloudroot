@@ -1,13 +1,11 @@
-**Cloudroot** is a cozy gather–craft–expand game about raising a sky archipelago out of the clouds.
+## Controller update
 
-You are **Sprig**, a tiny sprout-spirit who wakes on the last floating island above an endless sea of
-clouds. Chop trees, crack rocks and crystals, fire up a Kiln, press **Glims** at the Mint, and spend
-them to call new islands up out of the clouds. Each island has its own biome and resources: reach all
-five biomes, fill out the skill tree and build the **Skyheart Beacon** to relight the sky.
+You can now play from the title screen through the Skyheart Beacon with a controller.
+Move through menus with the D-pad or left stick. A / Cross selects, and B / Circle goes back.
+A highlight shows your selection, and button icons change as you switch controls.
 
-The sprites are cut-paper art built in Blender. All sound effects, ambience and music were made with
-ElevenLabs. The game is free and open source under the MIT license:
-[source on GitHub](https://github.com/nearbycoder/cloudroot).
+**Hold X / Square to harvest or attack repeatedly.** A / Cross now uses buildings and talks to
+wisps. During play, the D-pad opens Build (left), Skills (up), Bag (down), and Map (right).
 
 ## Downloads
 
@@ -22,7 +20,7 @@ ElevenLabs. The game is free and open source under the MIT license:
 
 ## Installing
 
-These builds are **not signed or notarized**, so each OS warns you the first time you run them.
+Desktop builds are distributed without a publisher signature or notarization. Your system may warn you the first time you open the game.
 
 - **macOS**: unzip, then move `Cloudroot.app` to Applications if you like. The first time, right-click
   (or Control-click) the app → **Open** → **Open**. On macOS 15 or later, if there's no Open button,
@@ -41,12 +39,17 @@ Progress saves automatically every minute and whenever you quit.
 | | Keyboard / mouse | Gamepad | Touch |
 |---|---|---|---|
 | Move | WASD / arrows | Left stick | Left joystick |
-| Harvest / attack (hold) | Space / left mouse | A / right trigger | Action button |
-| Use structure / talk to wisp | E / right mouse | X | Tap it |
-| Dash | Shift | B | Dash button |
-| Eat | F / Q | Y | Eat button |
-| Build · Skills · Bag · Map | B · K · I · M | — | HUD buttons |
+| Harvest / attack (hold to repeat) | Space / left mouse | X / Square | Action button |
+| Use structure / talk to wisp | E / right mouse | A / Cross | Tap it |
+| Dash | Shift | B / Circle | Dash button |
+| Eat | F / Q | Y / Triangle | Eat button |
+| Build · Skills · Bag · Map | B · K · I · M | D-pad left · up · down · right | HUD buttons |
+| Navigate menus | Mouse | D-pad or left stick | Tap |
+| Select / back | Click / Esc | A / B (Cross / Circle) | Tap / close |
+| Place a building | Click / Enter | Walk to aim, A / Cross to place | Walk and tap Place |
 | Pause | Esc | Start | ⏸ |
+
+Select also opens the Sky Map. While placing a building, press B / Circle or Esc to cancel.
 
 Every swing costs a little energy, so eat berries and jam. At night, gloomlings creep out on unlit
 islands, so build lanterns.

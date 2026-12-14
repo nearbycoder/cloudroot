@@ -19,7 +19,7 @@ namespace Cloudroot
 
         void BuildWorldLayer()
         {
-            promptEl = E("wlabel prompt", worldLayer);
+            promptEl = E("wlabel prompt row", worldLayer);
             promptLabel = L("", null, promptEl);
             promptEl.style.display = DisplayStyle.None;
         }
@@ -71,7 +71,7 @@ namespace Cloudroot
                 tag.EnableInClassList("cant", !can);
                 float bob = Mathf.Sin(Time.unscaledTime * 2f + isl.ix) * 0.15f;
                 Place(tag, isl.Center + new Vector3(0, -0.6f + bob, -1.5f));
-                if (can) g.ShowTip("canbuy", "You can afford a new island! Tap its price tag in the clouds.");
+                if (can) g.ShowTip("canbuy", "You can afford a new island! Choose a price tag on the Sky Map.");
             }
 
             // structure bubbles (current craft + progress)
@@ -139,12 +139,13 @@ namespace Cloudroot
             for (int i = used; i < hpBars.Count; i++) hpBars[i].style.display = DisplayStyle.None;
 
             // interact prompt
-            var near = g.state == GameState.Playing && !PanelOpen ? g.NearestInteractable(pp) : null;
-            if (near != null && !touchMode)
+            var near = g.state == GameState.Playing && !PanelOpen && !IsPlacing ? g.NearestInteractable(pp) : null;
+            if (near != null && (!touchMode || UsingGamepad))
             {
                 promptEl.style.display = DisplayStyle.Flex;
-                if (near is Structure ns) { promptLabel.text = "E  Use " + ns.def.name; Place(promptEl, ns.LabelAnchor); }
-                else if (near is Wisp nw) { promptLabel.text = g.inv.Get(nw.item) >= nw.count ? "E  Grant wish" : "E  Talk"; Place(promptEl, nw.Pos + Vector3.up * 2.4f); }
+                string key = UsingGamepad ? "" : "E  ";
+                if (near is Structure ns) { promptLabel.text = key + "Use " + ns.def.name; Place(promptEl, ns.LabelAnchor); }
+                else if (near is Wisp nw) { promptLabel.text = key + (g.inv.Get(nw.item) >= nw.count ? "Grant wish" : "Talk"); Place(promptEl, nw.Pos + Vector3.up * 2.4f); }
             }
             else promptEl.style.display = DisplayStyle.None;
             if (touchMode && interactBtn != null)

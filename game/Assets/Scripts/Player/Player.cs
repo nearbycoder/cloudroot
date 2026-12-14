@@ -131,6 +131,7 @@ namespace Cloudroot
 
             // ---- targeting ----
             if (f.hasAim) preferTarget = g.ObjectAt(f.aim);
+            else if (input is DeviceInput) preferTarget = null;
             target = g.FindTarget(transform.position, facing, preferTarget);
 
             // ---- swinging ----

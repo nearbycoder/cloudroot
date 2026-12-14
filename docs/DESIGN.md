@@ -83,7 +83,10 @@ Kiln, Mint, Workbench, Cookpot, Loom, Market, Lantern, Drone Hut, Vault, Star Sh
 
 ## Platforms & controls
 - Desktop: WASD/arrows move, hold Space / LMB to harvest, E interact, B build, K skills, I bag,
-  M map, Shift dash. Gamepad supported.
+  M map, Shift dash.
+- Gamepad: left stick to move, X to harvest or attack (hold to repeat), A to interact, B to dash,
+  Y to eat and Start to pause. D-pad left/up/down/right opens Build/Skills/Bag/Map.
+  In menus, use the D-pad or left stick to navigate, A to select and B to go back.
 - Mobile: virtual joystick + action button + menu buttons.
 
 ## Bot
