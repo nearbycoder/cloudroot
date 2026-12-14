@@ -7,6 +7,7 @@ using UnityEngine.UIElements;
 namespace Cloudroot
 {
     /// <summary>All UI, built in code with UI Toolkit. HUD lives here; panels in UIPanels.cs; world labels in UIWorld.cs.</summary>
+    [DefaultExecutionOrder(-10)] // Route menu presses before Player reads this frame.
     public partial class UIRoot : MonoBehaviour
     {
         UIDocument doc;
@@ -22,7 +23,8 @@ namespace Cloudroot
         Texture2D heartFull, heartHalf, heartEmpty, bolt;
 
         public bool PanelOpen => openPanel != null;
-        public bool BlocksGameplay => PanelOpen || Game.I.state != GameState.Playing;
+        int menuInputFrame = -1;
+        public bool BlocksGameplay => PanelOpen || Game.I.state != GameState.Playing || menuInputFrame == Time.frameCount;
 
         // ---------------- element helpers ----------------
         public static VisualElement E(string cls = null, VisualElement parent = null, bool pick = false)
@@ -45,7 +47,8 @@ namespace Cloudroot
 
         public static Button B(string text, string cls, Action onClick, VisualElement parent = null)
         {
-            var b = new Button(() => { Sfx.Play("ui_click", null, 0.05f, 0.7f); onClick?.Invoke(); }) { text = text };
+            var b = new Button { text = text };
+            BindChoice(b, () => { Sfx.Play("ui_click", null, 0.05f, 0.7f); onClick?.Invoke(); });
             b.AddToClassList("btn");
             if (!string.IsNullOrEmpty(cls)) foreach (var c in cls.Split(' ')) if (c.Length > 0) b.AddToClassList(c);
             parent?.Add(b);
@@ -97,8 +100,9 @@ namespace Cloudroot
             damageOverlay = E("fill damage", root);
             hud = E("fill", root);
             touchLayer = E("fill", root);
-            modalLayer = E("fill", root);
             titleLayer = E("fill", root);
+            modalLayer = E("fill", root);
+            InitGamepad();
             BuildHud();
             if (touchMode) BuildTouch();
             BuildWorldLayer();
@@ -115,7 +119,7 @@ namespace Cloudroot
             IconTex(bolt, "icon-s", er).style.marginRight = 4;
             var eb = E("bar", er); eb.style.width = 210;
             energyFill = E("bar-fill", eb); energyFill.style.backgroundColor = new Color(1f, 0.8f, 0.25f);
-            var eatHint = L(touchMode ? "" : "F", "t-tiny t-white", er); eatHint.style.marginLeft = 6;
+            var eatHint = L(touchMode ? "" : "F", "t-tiny t-white keyboard-hint", er); eatHint.style.marginLeft = 6;
 
             // top-center: level + xp + objective
             var tc = E("col", hud);
@@ -183,7 +187,7 @@ namespace Cloudroot
             var tex = Art.IconOrNull(icon) ?? Art.Icon(icon == "item_bag" ? "fiber" : icon);
             IconTex(tex, "icon-m", b);
             L(label, "menu-label", b);
-            if (!touchMode) L(key, "menu-key", b);
+            if (!touchMode) L(key, "menu-key keyboard-hint", b);
             menuRow.Add(b);
             return b;
         }
@@ -194,8 +198,9 @@ namespace Cloudroot
             var g = Game.I;
             if (g == null || root == null) return;
             HandleHotkeys();
-            UpdateWorldLabels();
             UpdatePlacement();
+            UpdatePadHints();
+            UpdateWorldLabels();
             if (g.state == GameState.Title) return;
             var p = g.player;
             // hearts
@@ -210,7 +215,7 @@ namespace Cloudroot
             }
             energyFill.style.width = new Length(Mathf.Clamp01(p.energy / p.MaxEnergy) * 100f, LengthUnit.Percent);
             energyFill.style.backgroundColor = p.energy <= 0.01f ? new Color(0.9f, 0.35f, 0.35f) : p.energy < p.MaxEnergy * 0.25f ? new Color(1f, 0.6f, 0.25f) : new Color(1f, 0.82f, 0.25f);
-            if (p.energy < p.MaxEnergy * 0.2f && g.state == GameState.Playing) g.ShowTip("lowenergy", "Low energy! Eat food with F (or the berry button). Bushes give berries.");
+            if (p.energy < p.MaxEnergy * 0.2f && g.state == GameState.Playing) g.ShowTip("lowenergy", "Low energy! Eat food to refill your energy. Bushes give berries.");
             lvLabel.text = g.prog.level.ToString();
             xpFill.style.width = new Length(g.prog.XpFrac * 100f, LengthUnit.Percent);
             xpLabel.text = $"{g.prog.xp}/{g.prog.XpToNext}";
@@ -241,10 +246,10 @@ namespace Cloudroot
                 objText.text = o.text;
                 int pr = Mathf.Min(o.progress(), o.target);
                 objProg.text = o.target > 1 ? $"{pr}/{o.target}" : "";
-                objHint.text = o.hint;
+                objHint.text = UsingGamepad && o.id == "chop" ? "Walk up to a tree and hold the harvest button" : o.hint;
             }
             else objectiveCard.style.display = DisplayStyle.None;
-            if (touchMode) UpdateTouch();
+            if (touchMode && !UsingGamepad) UpdateTouch();
             UpdateFeed();
             UpdateToasts();
             UpdateBanner();
@@ -258,21 +263,38 @@ namespace Cloudroot
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             var g = Game.I;
-            bool esc = (kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.startButton.wasPressedThisFrame);
-            if (g.state == GameState.Title) return;
-            if (esc)
+            UpdateInputMode(pad);
+            bool menu = PanelOpen || g.state == GameState.Title;
+            if (menu) menuInputFrame = Time.frameCount;
+            bool back = pad != null && new PadButtons(pad).back.wasPressedThisFrame;
+            if (kb?.escapeKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true ||
+                (back && (menu || IsPlacing)))
             {
-                if (placing != null) { CancelPlacement(); return; }
-                if (openPanel != null) { ClosePanel(); return; }
-                if (g.state == GameState.Playing) { OpenPause(); return; }
+                if (IsPlacing) { menuInputFrame = Time.frameCount; CancelPlacement(); }
+                else if (PanelOpen) BackFromPanel();
+                else if (confirmingNewGame) BuildTitleButtons(titleButtons);
+                else if (g.state == GameState.Playing) OpenPause();
+                return;
             }
-            if (kb == null || g.state != GameState.Playing) return;
-            if (placing != null) return;
+            if (IsPlacing) return;
+            if (pad != null && g.state == GameState.Playing && pad.selectButton.wasPressedThisFrame)
+            {
+                Toggle("map", OpenMap);
+                return;
+            }
+            if (menu && UsingGamepad) NavigateMenu(pad);
+            else if (!menu && pad != null && g.state == GameState.Playing)
+            {
+                if (pad.dpad.left.wasPressedThisFrame) OpenBuild();
+                else if (pad.dpad.up.wasPressedThisFrame) OpenSkills();
+                else if (pad.dpad.down.wasPressedThisFrame) OpenBag();
+                else if (pad.dpad.right.wasPressedThisFrame) OpenMap();
+            }
+            if (kb == null || g.state != GameState.Playing || IsPlacing) return;
             if (kb.bKey.wasPressedThisFrame) Toggle("build", OpenBuild);
             if (kb.kKey.wasPressedThisFrame) Toggle("skills", OpenSkills);
             if (kb.iKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame) Toggle("bag", OpenBag);
             if (kb.mKey.wasPressedThisFrame) Toggle("map", OpenMap);
-            if (pad != null && pad.selectButton.wasPressedThisFrame) Toggle("map", OpenMap);
         }
 
         void Toggle(string id, Action open) { if (openPanelId == id) ClosePanel(); else open(); }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace Cloudroot
 {
@@ -17,6 +18,21 @@ namespace Cloudroot
 
     public interface IInputSource { InputFrame Read(); }
 
+    // Keep the letter bindings on pads with a Nintendo layout. Prompts use these same controls.
+    public readonly struct PadButtons
+    {
+        public readonly ButtonControl action, confirm, back, eat;
+
+        public PadButtons(Gamepad pad)
+        {
+            bool swapped = pad.buttonSouth.shortDisplayName == "B" && pad.buttonEast.shortDisplayName == "A";
+            action = swapped ? pad.buttonNorth : pad.buttonWest;
+            confirm = swapped ? pad.buttonEast : pad.buttonSouth;
+            back = swapped ? pad.buttonSouth : pad.buttonEast;
+            eat = swapped ? pad.buttonWest : pad.buttonNorth;
+        }
+    }
+
     /// <summary>Keyboard + mouse + gamepad + on-screen touch controls.</summary>
     public class DeviceInput : IInputSource
     {
@@ -32,7 +48,8 @@ namespace Cloudroot
             var mouse = Mouse.current;
             var pad = Gamepad.current;
             Vector2 m = Vector2.zero;
-            bool uiOpen = Game.I != null && Game.I.ui != null && Game.I.ui.BlocksGameplay;
+            var ui = Game.I != null ? Game.I.ui : null;
+            bool uiOpen = ui != null && ui.BlocksGameplay;
             if (kb != null && !uiOpen)
             {
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) m.y += 1;
@@ -48,12 +65,16 @@ namespace Cloudroot
             {
                 var s = pad.leftStick.ReadValue();
                 if (s.magnitude > 0.2f) m += s;
-                f.action |= pad.buttonSouth.isPressed || pad.rightTrigger.isPressed;
-                f.interact |= pad.buttonWest.wasPressedThisFrame;
-                f.dash |= pad.buttonEast.wasPressedThisFrame;
-                f.eat |= pad.buttonNorth.wasPressedThisFrame;
+                if (ui == null || !ui.IsPlacing)
+                {
+                    var buttons = new PadButtons(pad);
+                    f.action |= buttons.action.isPressed || buttons.action.wasPressedThisFrame;
+                    f.interact |= buttons.confirm.wasPressedThisFrame;
+                    f.dash |= buttons.back.wasPressedThisFrame;
+                    f.eat |= buttons.eat.wasPressedThisFrame;
+                }
             }
-            if (mouse != null && !uiOpen && Game.I != null && Game.I.cam != null)
+            if (mouse != null && !uiOpen && (ui == null || !ui.UsingGamepad) && Game.I != null && Game.I.cam != null)
             {
                 Vector2 sp = mouse.position.ReadValue();
                 bool overUi = Game.I.ui != null && Game.I.ui.IsPointerOverUI(sp);

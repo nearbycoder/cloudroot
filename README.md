@@ -50,12 +50,17 @@ Grab the latest build for **macOS, Windows, Linux or Android (APK)** from the
 | | Keyboard / mouse | Gamepad | Touch |
 |---|---|---|---|
 | Move | WASD / arrows | Left stick | Left joystick |
-| Harvest / attack (hold) | Space / left mouse | A / right trigger | Action button |
-| Use structure / talk to wisp | E / right mouse | X | Tap it |
-| Dash | Shift | B | Dash button |
-| Eat | F / Q | Y | Eat button |
-| Build · Skills · Bag · Map | B · K · I · M | — | HUD buttons |
+| Harvest / attack (hold to repeat) | Space / left mouse | X / Square | Action button |
+| Use structure / talk to wisp | E / right mouse | A / Cross | Tap it |
+| Dash | Shift | B / Circle | Dash button |
+| Eat | F / Q | Y / Triangle | Eat button |
+| Build · Skills · Bag · Map | B · K · I · M | D-pad left · up · down · right | HUD buttons |
+| Navigate menus | Mouse | D-pad or left stick | Tap |
+| Select / back | Click / Esc | A / B (Cross / Circle) | Tap / close |
+| Place a building | Click / Enter | Walk to aim, A / Cross to place | Walk and tap Place |
 | Pause | Esc | Start | ⏸ |
+
+Select also opens the Sky Map. While placing a building, press B / Circle or Esc to cancel.
 
 **The loop:**
 1. Harvest nodes. Every swing costs a little energy, so eat berries and jam.
@@ -88,7 +93,7 @@ tools/unity.sh Cloudroot.EditorTools.ProjectSetup.SetupAll
 tools/unity.sh Cloudroot.EditorTools.BuildScript.BuildMac
 
 # or: build all four platforms and package the release zips + APK into Builds/release/
-tools/release.sh 1.0.0              # add --publish to also create the GitHub release v1.0.0
+tools/release.sh 1.1.0              # add --publish to also create the GitHub release v1.1.0
 ```
 
 Or open `game/` in the Unity Hub and press Play in `Assets/Scenes/Main.unity`.

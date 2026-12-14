@@ -139,3 +139,26 @@
 .title-btn { width: 320px; height: 74px; font-size: 30px; }
 .damage { background-color: rgba(255,60,90,0.0); transition-property: background-color; transition-duration: 0.35s; }
 .damage.on { background-color: rgba(255,60,90,0.28); transition-duration: 0.05s; }
+
+/* Gamepad focus and input prompts */
+.gamepad .keyboard-hint { display: none; }
+.place-bar { position: absolute; left: 50%; bottom: 120px; translate: -50% 0; }
+.place-bar.touch { bottom: 240px; }
+.gamepad .place-bar { left: 22px; bottom: 22px; translate: 0 0; }
+.play-hints { position: absolute; left: 22px; bottom: 22px; }
+.title-hints { margin-top: 20px; }
+.panel-hints { flex-grow: 1; justify-content: flex-end; margin-right: 18px; }
+.pad-icon { width: 30px; height: 30px; border-radius: 15px; background-color: #302540; flex-shrink: 0; align-items: center; justify-content: center; margin: 0 5px; }
+.pad-caption { margin-right: 6px; white-space: nowrap; flex-shrink: 0; }
+.pad-shortcut { position: absolute; left: -16px; bottom: -9px; margin: 0; }
+.pad-letter { -unity-font-style: bold; -unity-text-align: middle-center; font-size: 21px; color: white; }
+.pad-LS { font-size: 15px; }
+.pad-A { color: #A7F581; }
+.pad-B { color: #FF8896; }
+.pad-X { color: #80CAFF; }
+.pad-Y { color: #FFDF67; }
+.pad-stroke { position: absolute; border-radius: 1px; background-color: #FFF7EA; }
+.pad-shortcut .pad-stroke { background-color: #9389A7; }
+.pad-shortcut .pad-direction { background-color: #FFDF67; }
+.pad-shape { width: 16px; height: 16px; border-width: 3px; border-color: #FFF7EA; }
+.pad-Circle { border-radius: 8px; }

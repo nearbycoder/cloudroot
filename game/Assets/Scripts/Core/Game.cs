@@ -150,6 +150,9 @@ namespace Cloudroot
 
         void ClearWorld()
         {
+            // Returning to the title can interrupt an island rise or the victory sequence.
+            StopAllCoroutines();
+            Sfx.Duck(1f);
             if (world != null)
             {
                 foreach (Transform c in world.transform) Destroy(c.gameObject);
@@ -357,7 +360,7 @@ namespace Cloudroot
             Fx.Sparkle(player.transform.position + Vector3.up * 0.8f, new Color(1f, 0.92f, 0.5f), 50);
             Fx.Ring(player.transform.position + Vector3.up * 0.2f, new Color(1f, 0.95f, 0.6f), 32, 6f);
             Fx.Shake(0.2f);
-            ui?.Banner($"Level {lvl}!", "+1 Skill Point — press K to learn a skill", new Color(1f, 0.85f, 0.35f));
+            ui?.Banner($"Level {lvl}!", "+1 Skill Point — open Skills to learn a skill", new Color(1f, 0.85f, 0.35f));
             player.energy = Mathf.Max(player.energy, player.MaxEnergy * 0.6f);
             Log("level " + lvl);
         }
