@@ -46,13 +46,14 @@ namespace Cloudroot
     {
         public static string Slot = "save0";
         public static string PathFor(string slot) => Path.Combine(Application.persistentDataPath, slot + ".json");
-        public static bool Exists() => File.Exists(PathFor(Slot));
+        public static bool Exists() => Web.Active ? Web.Load(Slot) != "" : File.Exists(PathFor(Slot));
 
         public static void Write(SaveData d)
         {
             try
             {
                 var json = JsonUtility.ToJson(d);
+                if (Web.Active) { Web.Store(Slot, json); return; }
                 var p = PathFor(Slot);
                 var tmp = p + ".tmp";
                 File.WriteAllText(tmp, json);
@@ -66,6 +67,7 @@ namespace Cloudroot
         {
             try
             {
+                if (Web.Active) { var json = Web.Load(Slot); return json == "" ? null : JsonUtility.FromJson<SaveData>(json); }
                 var p = PathFor(Slot);
                 if (!File.Exists(p)) return null;
                 return JsonUtility.FromJson<SaveData>(File.ReadAllText(p));
@@ -73,16 +75,25 @@ namespace Cloudroot
             catch (Exception e) { Debug.LogWarning("Load failed: " + e.Message); return null; }
         }
 
-        public static void Delete() { try { File.Delete(PathFor(Slot)); } catch { } }
+        public static void Delete()
+        {
+            if (Web.Active) { Web.Remove(Slot); return; }
+            try { File.Delete(PathFor(Slot)); } catch { }
+        }
     }
 
-    /// <summary>Player preferences (volume etc.) stored in PlayerPrefs.</summary>
+    /// <summary>Player preferences (volume etc.) stored in PlayerPrefs, or by the page on the web.</summary>
     public static class Prefs
     {
-        public static float Master { get => PlayerPrefs.GetFloat("vol_master", 0.9f); set => PlayerPrefs.SetFloat("vol_master", value); }
-        public static float Music { get => PlayerPrefs.GetFloat("vol_music", 0.6f); set => PlayerPrefs.SetFloat("vol_music", value); }
-        public static float Sfx { get => PlayerPrefs.GetFloat("vol_sfx", 0.85f); set => PlayerPrefs.SetFloat("vol_sfx", value); }
-        public static bool Shake { get => PlayerPrefs.GetInt("shake", 1) == 1; set => PlayerPrefs.SetInt("shake", value ? 1 : 0); }
-        public static int Quality { get => PlayerPrefs.GetInt("quality", Application.isMobilePlatform ? 1 : 2); set => PlayerPrefs.SetInt("quality", value); }
+        public static float Master { get => Get("vol_master", 0.9f); set => Set("vol_master", value); }
+        public static float Music { get => Get("vol_music", 0.6f); set => Set("vol_music", value); }
+        public static float Sfx { get => Get("vol_sfx", 0.85f); set => Set("vol_sfx", value); }
+        public static bool Shake { get => Get("shake", 1) == 1; set => Set("shake", value ? 1 : 0); }
+        public static int Quality { get => Get("quality", Application.isMobilePlatform ? 1 : 2); set => Set("quality", value); }
+
+        static float Get(string key, float def) => Web.Active ? Web.Number(key, def) : PlayerPrefs.GetFloat(key, def);
+        static int Get(string key, int def) => Web.Active ? (int)Web.Number(key, def) : PlayerPrefs.GetInt(key, def);
+        static void Set(string key, float v) { if (Web.Active) Web.SetNumber(key, v); else PlayerPrefs.SetFloat(key, v); }
+        static void Set(string key, int v) { if (Web.Active) Web.SetNumber(key, v); else PlayerPrefs.SetInt(key, v); }
     }
 }

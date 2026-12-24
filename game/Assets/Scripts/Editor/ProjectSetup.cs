@@ -112,6 +112,7 @@ namespace Cloudroot.EditorTools
                 urp = UniversalRenderPipelineAsset.Create(rd);
                 AssetDatabase.CreateAsset(urp, Settings + "/URP.asset");
             }
+            LeanPostProcess();
             // 2D: no real-time lights or shadows — lighting is done by the Cloudroot 2D shaders
             urp.supportsHDR = true;
             urp.msaaSampleCount = 4;
@@ -131,6 +132,25 @@ namespace Cloudroot.EditorTools
                 QualitySettings.renderPipeline = urp;
             }
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>URP's post-processing data without the film grain and SMAA textures: the game uses neither, and
+        /// they would add 2 MB to every download.</summary>
+        static void LeanPostProcess()
+        {
+            const string path = Settings + "/PostProcess.asset";
+            var data = AssetDatabase.LoadAssetAtPath<PostProcessData>(path);
+            if (data == null)
+            {
+                AssetDatabase.CopyAsset("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset", path);
+                data = AssetDatabase.LoadAssetAtPath<PostProcessData>(path);
+            }
+            data.textures.filmGrainTex = new Texture2D[0];
+            data.textures.smaaAreaTex = data.textures.smaaSearchTex = null;
+            EditorUtility.SetDirty(data);
+            var rd = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Settings + "/URP_Renderer.asset");
+            rd.postProcessData = data;
+            EditorUtility.SetDirty(rd);
         }
 
         // ---------------- materials & library ----------------

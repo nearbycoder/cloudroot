@@ -204,6 +204,8 @@ namespace Cloudroot
             return c;
         }
 
+        public static AudioClip AddClip(string name, AudioClip c) => clips[name] = c;
+
         static Texture2D softDot;
         public static Texture2D SoftDot
         {

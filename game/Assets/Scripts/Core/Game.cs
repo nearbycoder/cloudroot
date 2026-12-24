@@ -46,7 +46,7 @@ namespace Cloudroot
         {
             if (I != null && I != this) { Destroy(gameObject); return; }
             I = this;
-            Application.targetFrameRate = Application.isMobilePlatform ? 60 : 120;
+            Application.targetFrameRate = Web.Active ? -1 : Application.isMobilePlatform ? 60 : 120;   // a browser sets its own pace
             QualitySettings.vSyncCount = Application.isMobilePlatform ? 0 : 1;
             Input.multiTouchEnabled = true;
             botMode = Args.Has("-bot");
@@ -92,10 +92,7 @@ namespace Cloudroot
 
             objectives = new Objectives();
 
-            var uigo = new GameObject("UI");
-            uigo.transform.SetParent(transform, false);
-            ui = uigo.AddComponent<UIRoot>();
-            ui.Init();
+            ui = UIRoot.Create(transform, Application.isMobilePlatform || Web.Active && Web.TouchFirst || Args.Has("-touch"));
 
             prog.LeveledUp += OnLevelUp;
             prog.SkillLearned += s => { Sfx.Play("skill"); Log("skill " + s.id); player.maxHp = player.MaxHpCalc; if (s.id == "mending") player.hp += 2; ui.Refresh(); };
@@ -222,6 +219,9 @@ namespace Cloudroot
             Sfx.Music(dayNight.IsNight ? "music_night" : "music_day");
             Sfx.Ambience("amb_wind", 0.25f);
             autosaveT = 60f; gloomT = 5f; wishT = 120f;
+            if (!Web.Active) return;
+            Web.Store("playing", Guid.NewGuid().ToString());   // other tabs hear this: see WebTakenOver
+            if (!Web.Keeps) ui.Toast("This browser won't keep your sky after you close the tab. Private windows and blocked cookies do that.", new Color(1f, 0.75f, 0.6f), 10f);
         }
 
         public void ContinueGame()
@@ -246,6 +246,16 @@ namespace Cloudroot
 
         void OnApplicationPause(bool paused) { if (paused && state == GameState.Playing) Save(); }
         void OnApplicationQuit() { if (state == GameState.Playing || state == GameState.Paused) Save(); }
+
+        // ---------------- messages from the web page (WebGLTemplates/Cloudroot) ----------------
+        /// <summary>The tab was hidden or is closing. This may be the last thing the game gets to do.</summary>
+        void WebHidden() => OnApplicationQuit();
+
+        /// <summary>The page covered the game, to ask for the phone to be turned.</summary>
+        void WebPause() => ui.OpenPause();
+
+        /// <summary>The game was started in another tab. Stop here without saving, so this tab can't overwrite that one.</summary>
+        void WebTakenOver() { if (state != GameState.Title) StartTitle(); }
 
         // ---------------- main loop ----------------
         void Update()

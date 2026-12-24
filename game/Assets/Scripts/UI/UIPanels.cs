@@ -27,7 +27,10 @@ namespace Cloudroot
             var panel = E("panel", bg, true);
             panel.style.width = width;
             if (height > 0) panel.style.height = height;
-            panel.style.maxHeight = new Length(94, LengthUnit.Percent);
+            bool shrink = Short;   // the tallest panels don't fit a short window, so they get smaller instead of being cut off
+            panel.style.maxHeight = shrink ? 846 : new Length(94, LengthUnit.Percent);
+            if (shrink) panel.style.flexShrink = 0;
+            Scale Fit() => new Scale(Vector3.one * (shrink ? Mathf.Min(1f, 0.94f * bg.layout.height / panel.layout.height) : 1f));
             var head = E("row panel-head", panel);
             var tl = L(title, "panel-title", head);
             if (!string.IsNullOrEmpty(sub)) { var s = L(sub, "panel-sub", panel); s.style.marginTop = -6; }
@@ -50,7 +53,11 @@ namespace Cloudroot
             panel.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("scale") };
             panel.style.transitionDuration = new List<TimeValue> { new TimeValue(0.18f, TimeUnit.Second) };
             panel.style.transitionTimingFunction = new List<EasingFunction> { new EasingFunction(EasingMode.EaseOutBack) };
-            panel.schedule.Execute(() => panel.style.scale = new Scale(Vector3.one)).StartingIn(10);
+            panel.schedule.Execute(() =>
+            {
+                panel.style.scale = Fit();
+                if (shrink) panel.RegisterCallback<GeometryChangedEvent>(_ => panel.style.scale = Fit());
+            }).StartingIn(10);
             return panel;
         }
 
@@ -185,7 +192,7 @@ namespace Cloudroot
         }
 
         // ---------------- pause & settings ----------------
-        void OpenPause()
+        public void OpenPause()
         {
             if (Game.I.state != GameState.Playing) return;
             OpenPanel("pause", "Paused", "Your progress saves automatically.", c =>
@@ -213,11 +220,12 @@ namespace Cloudroot
                 L("Graphics", null, q).style.width = 260;
                 string[] names = { "Low", "Medium", "High" };
                 for (int i = 0; i < 3; i++) { int k = i; B(names[i], Prefs.Quality == i ? "small" : "small grey", () => { Prefs.Quality = k; Settings.ApplyQuality(k); Rebuild(); }, q); }
-                if (!Application.isMobilePlatform)
+                if (Web.Active ? Web.CanFullscreen : !Application.isMobilePlatform)
                 {
+                    bool full = Web.Active ? Web.Fullscreen : Screen.fullScreen;
                     var f = E("row", c); f.style.marginTop = 4;
                     L("Fullscreen", null, f).style.width = 260;
-                    B(Screen.fullScreen ? "On" : "Off", Screen.fullScreen ? "small" : "small grey", () => { Screen.fullScreen = !Screen.fullScreen; c.schedule.Execute(Rebuild).StartingIn(100); }, f);
+                    B(full ? "On" : "Off", full ? "small" : "small grey", () => { if (Web.Active) Web.Fullscreen = !full; else Screen.fullScreen = !full; c.schedule.Execute(Rebuild).StartingIn(100); }, f);
                 }
                 var hint = L(touchMode ? "Joystick to move · hold the hand to harvest · pinch to zoom" : "WASD move · hold SPACE / left-click harvest · E use · F eat · B build · K skills · I bag · M map · Shift dash · scroll zoom", "t-small t-dim", c);
                 hint.style.whiteSpace = WhiteSpace.Normal; hint.style.marginTop = 14;
@@ -242,11 +250,12 @@ namespace Cloudroot
         void OpenBuild()
         {
             if (Game.I.state != GameState.Playing) return;
+            int columns = Short && root.layout.width > 1420 ? 5 : 4;
             OpenPanel("build", "Build", "Choose a structure, then pick a spot on any of your islands.", c =>
             {
                 var grid = E("row", c);
                 grid.style.flexWrap = Wrap.Wrap;
-                grid.style.width = 4 * 248 + 12; grid.style.alignSelf = Align.Center;   // left-aligned rows, centred block
+                grid.style.width = columns * 248 + 12; grid.style.alignSelf = Align.Center;   // left-aligned rows, centred block
                 foreach (var d in Db.StructureList)
                 {
                     bool unlocked = d.reqSkill == null || Game.I.prog.Has(d.reqSkill);
@@ -273,7 +282,7 @@ namespace Cloudroot
                         BeginPlacement(def);
                     });
                 }
-            }, 1120);
+            }, columns * 248 + 128);
         }
 
         // ---------------- placement mode ----------------

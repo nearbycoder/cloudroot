@@ -138,6 +138,7 @@ namespace Cloudroot
             File.WriteAllText(Path.Combine(dir, "events.log"), events.ToString());
             File.WriteAllText(Path.Combine(dir, "samples.csv"), samples.ToString());
             Debug.Log("BOT REPORT WRITTEN: " + dir);
+            if (Web.Active) Debug.Log(sb.ToString());   // the console is the only way out of a browser
             yield return new WaitForSecondsRealtime(0.5f);
             if (!Args.Has("-botStay")) Application.Quit();
         }

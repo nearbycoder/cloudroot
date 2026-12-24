@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Play Cloudroot</title>
+<meta name="description" content="Play Cloudroot in your browser: gather, craft and raise 24 islands out of the clouds. Free, no account.">
+<meta name="theme-color" content="#8CCFE6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="TemplateData/icon.png">
+<link rel="apple-touch-icon" href="TemplateData/icon.png">
+<link rel="preload" href="TemplateData/Fredoka-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="Build/{{{ FRAMEWORK_FILENAME }}}" as="script">
+<style>
+  @font-face { font-family: Fredoka; src: url(TemplateData/Fredoka-Bold.woff2) format("woff2"); font-display: swap; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #8CCFE6; }
+  body, button { font: 600 18px/1.4 Fredoka, ui-rounded, system-ui, sans-serif; color: #3B2F4A; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+
+  /* The loading screen: Sprig crosses to the next island as the bridge gets its planks. */
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+          background: #8CCFE6 url(TemplateData/sky-day.svg) center / cover; transition: opacity .45s; touch-action: none; --u: min(1vw, 1.7vh); }
+  #load.done { opacity: 0; pointer-events: none; }
+  h1 { position: relative; z-index: 1; margin: 0 0 calc(var(--u) * 4); font-size: calc(var(--u) * 11); line-height: 1; color: #FFFDF6; -webkit-text-stroke: calc(var(--u) * .75) #5E3A5A; paint-order: stroke fill; text-shadow: calc(var(--u) * .5) calc(var(--u) * .7) 0 rgba(58, 53, 96, .45); }
+  #cross { position: relative; display: flex; align-items: center; width: calc(var(--u) * 84); margin: calc(var(--u) * 1) 0 calc(var(--u) * 2); }
+  .isle { width: calc(var(--u) * 24); flex: none; }
+  .tree { position: absolute; width: calc(var(--u) * 10); }
+  #bridge { flex: 1; display: flex; gap: 3px; height: calc(var(--u) * 6.4); margin: 0 calc(var(--u) * -2.6) 0 calc(var(--u) * -4.4); position: relative; top: calc(var(--u) * -4); }
+  #bridge i { flex: 1; border-radius: 2px; background: linear-gradient(90deg, #E9C48C, #DDB074 70%, #B98345 71%); box-shadow: 2px 5px 6px rgba(58, 53, 96, .3); opacity: 0; translate: 0 -22px; transition: opacity .2s, translate .3s cubic-bezier(.3, 1.6, .6, 1); }
+  #bridge i:nth-child(3n) { rotate: 1.2deg; } #bridge i:nth-child(4n+1) { rotate: -1.4deg; }
+  #bridge i.on { opacity: 1; translate: 0 0; }
+  #sprig { position: absolute; width: calc(var(--u) * 12); left: 0; bottom: calc(50% + var(--u) * 1); margin-left: calc(var(--u) * -6); animation: hop .5s ease-in-out infinite alternate; transition: left .35s linear; }
+  .cloud { position: absolute; width: calc(var(--u) * 22); animation: drift 14s ease-in-out infinite alternate; }
+  #note { margin: 0; padding: .35em 1.1em; min-height: 1.4em; background: #FFF7EA; border-radius: 6px; box-shadow: 0 4px 0 #E6D2AE, 0 10px 22px rgba(58, 53, 96, .25); max-width: 88vw; text-align: center; }
+  #note a { color: #2F6FB8; }
+  #load.failed #cross { display: none; } #load.failed h1 { margin-bottom: 24px; }
+
+  .card { position: fixed; inset: 0; display: none; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; font-size: 22px; background: #8CCFE6 url(TemplateData/sky-day.svg) center / cover; }
+  .card.show { display: grid; }
+  .card p { margin: 0; max-width: 420px; padding: .7em 1.1em; background: #FFF7EA; border-radius: 6px; box-shadow: 0 4px 0 #E6D2AE, 0 10px 22px rgba(58, 53, 96, .25); }
+  .card small { display: block; margin-top: .4em; font-size: 15px; color: #66587A; }
+  button { padding: .7em 1.4em; border: 0; border-radius: 14px; color: #fff; background: #4E9A30; box-shadow: 0 5px 0 #356F1E; cursor: pointer; }
+  #turn svg { width: 110px; animation: turn 2.4s ease-in-out infinite; }
+
+  @keyframes hop { to { transform: translateY(-14%) rotate(3deg); } }
+  @keyframes drift { to { transform: translateX(5vw); } }
+  @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (prefers-reduced-motion: reduce) { #sprig, .cloud, #turn svg { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+
+<div id="load">
+  <img class="cloud" src="TemplateData/cloud_a.webp" alt="" style="left:1%;top:4%">
+  <img class="cloud" src="TemplateData/cloud_b.webp" alt="" style="right:2%;top:22%;animation-delay:-6s">
+  <h1>Cloudroot</h1>
+  <div id="cross">
+    <img class="isle" src="TemplateData/isle-meadow.svg" alt="">
+    <img class="tree" src="TemplateData/tree_oak.webp" alt="" style="left:3%;top:-4%">
+    <div id="bridge" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><img id="sprig" src="TemplateData/portrait_sprig.webp" alt=""></div>
+    <img class="isle" src="TemplateData/isle-islet.svg" alt="">
+    <img class="tree" src="TemplateData/tree_oak.webp" alt="" style="right:4%;top:2%">
+  </div>
+  <p id="note">Waking up Sprig</p>
+</div>
+
+<div class="card" id="turn">
+  <svg viewBox="0 0 100 100" aria-hidden="true"><rect x="28" y="6" width="44" height="88" rx="9" fill="#3B2F4A"/><rect x="33" y="15" width="34" height="68" rx="2" fill="#7BC74D"/><circle cx="50" cy="88.5" r="2.6" fill="#FFF7EA"/></svg>
+  <p>Turn your phone sideways to play.<small>If nothing happens, switch off the rotation lock.</small></p>
+  <button id="wide" hidden>Play full screen</button>
+</div>
+<div class="card" id="lost"><p>The browser closed the game's picture to free up memory. Your sky is saved.</p><button onclick="location.reload()">Carry on</button></div>
+
+<script>
+  const $ = id => document.getElementById(id), canvas = $('game'), note = $('note'), bridge = $('bridge');
+  const finger = matchMedia('(pointer: coarse)');
+  let game, over = false;
+  const tell = message => { if (game && !over) game.SendMessage('Game', message); };
+
+  // ---- loading ----
+  const PLANKS = 15;
+  for (let i = 0; i < PLANKS; i++) bridge.append(document.createElement('i'));
+  const planks = bridge.querySelectorAll('i');
+  const notes = ['Waking up Sprig', 'Sharpening a twig', 'Cutting out clouds', 'Gluing down the grass', 'Polishing the Glims', 'Shooing off gloomlings', 'Almost there'];
+  function progress(p) {
+    planks.forEach((plank, i) => plank.classList.toggle('on', i < Math.round(p * PLANKS)));
+    $('sprig').style.left = p * 100 + '%';
+    bridge.setAttribute('aria-valuenow', Math.round(p * 100));
+    if (!over) note.textContent = notes[Math.min(notes.length - 1, Math.floor(p * notes.length))];
+  }
+  function fail(text) {
+    if (over) return;
+    over = true;
+    $('load').classList.remove('done');
+    $('load').classList.add('failed');
+    document.body.append($('load'));
+    note.textContent = text + ' ';
+    const a = document.createElement('a');
+    a.href = 'https://nearbycoder.github.io/cloudroot/#download';
+    a.textContent = 'Or download the game, free.';
+    note.append(a);
+  }
+
+  // Unity reports progress on the data file only, but the code is as big. So count both as they come in.
+  const coming = { 'Build/{{{ DATA_FILENAME }}}': 'data bytes', 'Build/{{{ CODE_FILENAME }}}': 'wasm bytes' };   // sizes from BuildScript.BuildWeb
+  const total = Object.values(coming).reduce((a, b) => a + b), get = window.fetch;
+  let got = 0;
+  window.fetch = async (url, how) => {
+    const answer = await get(url, how);
+    if (answer.ok && url in coming) (async reader => {
+      for (let part; !(part = await reader.read()).done;) progress(.95 * Math.min(1, (got += part.value.length) / total));
+    })(answer.clone().body.getReader());
+    return answer;
+  };
+
+  // ---- keys ----
+  // Unity takes every key it hears. Shortcuts and function keys belong to the browser, so the game never hears those.
+  // A key let go while Cmd is down, or in another window, is never reported, and Sprig would keep walking: let go of it here.
+  const held = new Map();
+  function letGo() {
+    for (const [code, e] of held) window.dispatchEvent(new KeyboardEvent('keyup', { code, key: e.key, keyCode: e.keyCode, which: e.keyCode, bubbles: true }));
+    held.clear();
+  }
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || /^F\d+$/.test(e.key)) { letGo(); e.stopImmediatePropagation(); }
+    else held.set(e.code, e);
+  }, true);
+  addEventListener('keyup', e => held.delete(e.code), true);
+  addEventListener('blur', letGo);
+
+  // ---- sound ----
+  // Browsers keep a page silent until it's used. Unity listens for clicks and touches; this adds keys and the end of a tap,
+  // which is the part Safari on iPhone counts.
+  const sounds = [], Sound = window.AudioContext;
+  if (Sound) window.AudioContext = class extends Sound { constructor(...a) { super(...a); sounds.push(this); } };
+  const wake = () => sounds.forEach(s => { if (s.state !== 'running' && !document.hidden) s.resume().catch(() => {}); });
+  for (const type of ['keydown', 'pointerup', 'touchend', 'click']) addEventListener(type, wake, true);
+
+  // ---- the page around the game ----
+  addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('wheel', e => e.preventDefault(), { passive: false });          // pinching a trackpad zooms the page
+  addEventListener('gesturestart', e => e.preventDefault());                       // and so does Safari on iPhone
+  addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  canvas.addEventListener('pointerdown', () => canvas.focus());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { tell('WebHidden'); sounds.forEach(s => s.suspend()); } else wake();
+  });
+  addEventListener('pagehide', () => tell('WebHidden'));
+  addEventListener('storage', e => { if (e.key === 'cloudroot.playing' && e.newValue) tell('WebTakenOver'); });
+  canvas.addEventListener('webglcontextlost', () => { tell('WebHidden'); over = true; $('lost').classList.add('show'); });
+
+  // The game is wide. A phone held upright gets asked to turn, and where the browser can turn it, a button does that.
+  const tall = matchMedia('(orientation: portrait) and (max-width: 600px)');
+  function turn() {
+    const show = tall.matches && finger.matches;
+    $('turn').classList.toggle('show', show);
+    if (show) tell('WebPause');
+  }
+  tall.addEventListener('change', turn);
+  turn();
+  $('wide').hidden = !(document.fullscreenEnabled && screen.orientation && screen.orientation.lock);
+  $('wide').onclick = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation.lock('landscape')).catch(() => {});
+
+  // ---- start ----
+  const config = {
+    arguments: window.cloudrootArgs || [],   // for test runs, e.g. ['-bot']
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: Math.min(devicePixelRatio || 1, 2),
+    showBanner: (text, type) => { if (type === 'error') fail(text); else console.warn(text); },
+    errorHandler: text => { console.error(text); return true; },   // instead of Unity's alert box
+  };
+  if (!document.createElement('canvas').getContext('webgl2')) fail('Cloudroot needs WebGL 2, which this browser doesn’t have or has switched off. A current Chrome, Edge, Firefox or Safari will do.');
+  else {
+    const s = document.createElement('script');
+    s.src = 'Build/{{{ LOADER_FILENAME }}}';
+    s.onerror = () => fail('The game didn’t load. Check your connection, then reload the page.');
+    s.onload = () => createUnityInstance(canvas, config).then(instance => {
+      game = instance;
+      progress(1);
+      canvas.focus();
+      setTimeout(() => $('load').classList.add('done'), 250);
+      setTimeout(() => over || $('load').remove(), 900);
+      turn();
+    }).catch(e => fail(String(e.message || e)));
+    document.body.append(s);
+  }
+</script>
+</body>
+</html>

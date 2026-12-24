@@ -10,7 +10,7 @@ namespace Cloudroot.EditorTools
     /// <summary>Consistent import settings for the Blender-rendered 2D sprites, icons and ElevenLabs audio.</summary>
     public class ImportRules : AssetPostprocessor
     {
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         const string SpriteDir = "Assets/Resources/Sprites";
         const string ManifestPath = "Assets/Art/sprite_manifest.json";
@@ -129,6 +129,11 @@ namespace Cloudroot.EditorTools
             s.quality = longClip ? 0.55f : 0.7f;
             s.preloadAudioData = !longClip;
             ai.defaultSampleSettings = s;
+            // Browsers can't stream clips out of the build, and they download every one before the game starts.
+            s.loadType = longClip ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+            s.compressionFormat = AudioCompressionFormat.AAC;
+            s.quality = longClip ? 0.3f : 0.5f;
+            ai.SetOverrideSampleSettings("WebGL", s);
             ai.forceToMono = !longClip;
             ai.loadInBackground = longClip;
         }

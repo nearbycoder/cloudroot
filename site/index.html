@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudroot: a free cut-paper game about raising islands out of the clouds</title>
-<meta name="description" content="You are Sprig, a sprout-spirit on the last island above a sea of clouds. Gather, craft and press Glims to raise 24 islands across five biomes, then light the Skyheart Beacon. Free and open source for Mac, Windows, Linux and Android.">
+<meta name="description" content="You are Sprig, a sprout-spirit on the last island above a sea of clouds. Gather, craft and press Glims to raise 24 islands across five biomes, then light the Skyheart Beacon. Free and open source. Play in your browser, or on Mac, Windows, Linux and Android.">
 <meta name="theme-color" content="#8CCFE6">
 <meta property="og:title" content="Cloudroot">
-<meta property="og:description" content="Raise the sky isles. Gather, craft, bloom. A free cut-paper game for Mac, Windows, Linux and Android.">
+<meta property="og:description" content="Raise the sky isles. Gather, craft, bloom. A free cut-paper game to play in your browser, or on Mac, Windows, Linux and Android.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nearbycoder.github.io/cloudroot/">
 <meta property="og:image" content="https://nearbycoder.github.io/cloudroot/img/card.jpg">
@@ -36,7 +36,7 @@
   <p class="goal" id="goal" aria-live="polite"><b>Chop a tree</b><span>Walk up to a tree and hold Space</span></p>
   <p class="glims" aria-label="Glims"><img src="img/s/item_glim.webp" width="256" height="256" alt=""><b id="glims">0</b></p>
   <button class="clock" id="clock" type="button" aria-label="Switch between day and night"><span class="sun"></span><span class="moon"></span></button>
-  <a class="btn small" href="#download">Download</a>
+  <a class="btn small" href="play/">Play</a>
 </div>
 
 <header class="hero" id="top">
@@ -58,11 +58,11 @@
       <p class="tag">Raise the sky isles. Gather, craft, bloom.</p>
       <p class="lede">You are <b>Sprig</b>, a tiny sprout-spirit who wakes on the last floating island above an endless sea of clouds. Chop, mine and craft, press shiny <b>Glims</b> at the Mint, and call island after island up out of the clouds, until the whole sky archipelago is back and the <b>Skyheart Beacon</b> shines again.</p>
       <div class="go">
-        <a class="btn big" id="get" href="#download">Download it free</a>
-        <a class="btn blue big" href="#islands">Meet the islands</a>
+        <a class="btn big" href="play/">Play in browser</a>
+        <a class="btn blue big" id="get" href="#download">Download it free</a>
       </div>
       <ul class="plats" aria-label="Available for">
-        <li>Mac</li><li>Windows</li><li>Linux</li><li>Android</li><li class="soon">iPhone soon</li>
+        <li>Browser</li><li>Mac</li><li>Windows</li><li>Linux</li><li>Android</li><li class="soon">iPhone soon</li>
       </ul>
       <button class="listen" id="listen" type="button" aria-pressed="false"><i aria-hidden="true"></i><span>Play the title theme</span></button>
     </div>
@@ -428,8 +428,13 @@
 <section class="sky-sec" id="download" data-goal="Build the Skyheart Beacon|Learn Skyheart Lore and gather every biome's treasures">
   <div class="head light">
     <p class="kicker" id="ver">Version 1.0</p>
-    <h2>Download it free</h2>
+    <h2>Play it now, or download it free</h2>
     <p>No ads, no account and nothing to buy. Your game saves itself every minute and whenever you quit.</p>
+  </div>
+  <div class="now rv">
+    <img src="img/s/portrait_sprig.webp" width="256" height="256" alt="" loading="lazy">
+    <div><h3>In your browser</h3><p>The whole game, with nothing to install. Works on computers, phones and tablets, with a keyboard, a controller or touch.</p></div>
+    <a class="btn big" href="play/">Play in browser</a>
   </div>
   <ul class="get">
     <li class="rv" data-os="mac">
@@ -456,7 +461,7 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="4" width="22" height="40" rx="6"/><path d="M21 9h6"/></svg>
       <h3>iPhone and iPad</h3><p class="meta">Through TestFlight</p>
       <span class="btn grey" aria-disabled="true">Coming soon</span>
-      <p class="how">An iPhone and iPad version is on its way through Apple's TestFlight.</p></li>
+      <p class="how">An app is on its way through Apple's TestFlight. Until then, <a href="play/">play in Safari</a>.</p></li>
   </ul>
   <p class="extra rv">Check your download against the <a href="https://github.com/nearbycoder/cloudroot/releases/latest/download/Cloudroot-SHA256SUMS.txt">SHA-256 checksums</a>, read the <a href="https://github.com/nearbycoder/cloudroot/releases/latest">release notes</a>, see <a href="https://github.com/nearbycoder/cloudroot/releases">every release</a>, or <a href="https://github.com/nearbycoder/cloudroot#building-from-source">build it yourself</a>.</p>
 </section>
@@ -494,10 +499,11 @@
     <details><summary>Is it really free?</summary><p>Yes. No ads, no account and nothing to buy, on any platform. It's open source too. If you enjoy it, you can <a href="https://buymeacoffee.com/nearbycoder">buy me a coffee</a>.</p></details>
     <details><summary>How long is it?</summary><p>A good few evenings. Our test bot, which plays fast and never stops to admire the view, needs about an hour and three quarters to raise all 24 islands and light the Beacon. Expect it to take you a lot longer, and the last few skills and feats longer still.</p></details>
     <details><summary>Is this Forager?</summary><p>No. Cloudroot is inspired by the loop of games like Forager: harvest, craft, buy land, level up. Its world, characters, art, sound and code are all its own, and it has no connection to the makers of any other game.</p></details>
-    <details><summary>Does it save?</summary><p>Automatically, every minute and whenever you quit. Starting a new game replaces your current one.</p></details>
-    <details><summary>Can I use a controller?</summary><p>Yes, on every version. Android also has on-screen touch controls.</p></details>
+    <details><summary>Does it save?</summary><p>Automatically, every minute and whenever you quit or close the tab. Starting a new game replaces your current one. The browser version keeps its save in that browser, so it doesn't move to another device or to the downloaded game, and clearing the browser's site data erases it. Safari also erases it if you don't come back for a week or so.</p></details>
+    <details><summary>Can I use a controller?</summary><p>Yes, on every version. Phones and tablets also have on-screen touch controls, in the browser and in the Android app.</p></details>
+    <details><summary>Which browsers can play it?</summary><p>Current versions of Chrome, Edge, Firefox and Safari, on computers, phones and tablets. On a phone, turn it sideways. If it runs slowly, choose Low or Medium graphics in Settings, or download the game.</p></details>
     <details><summary>My Mac says it can't open Cloudroot</summary><p>The builds aren't signed by Apple yet. Right-click the app and choose <b>Open</b>. On macOS 15 or later, open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p></details>
-    <details><summary>What about iPhone?</summary><p>An iPhone and iPad version is coming through TestFlight. This page will link to it as soon as it's ready.</p></details>
+    <details><summary>What about iPhone?</summary><p>You can <a href="play/">play in Safari</a> today. An iPhone and iPad app is coming through TestFlight, and this page will link to it as soon as it's ready.</p></details>
     <details><summary>Can I change it?</summary><p>Please do. The code is on <a href="https://github.com/nearbycoder/cloudroot">GitHub</a> under the MIT license. Every sprite is a Python script that Blender builds, the sounds come from a script too, and the README explains how to build the game and run the bot yourself.</p></details>
     <details><summary>I found a bug</summary><p>Sorry about that! Open an <a href="https://github.com/nearbycoder/cloudroot/issues">issue on GitHub</a> or see the <a href="support/">support page</a>.</p></details>
   </div>
@@ -509,7 +515,7 @@
   <img class="beacon-glow" src="img/s/beacon.webp" width="349" height="636" alt="" aria-hidden="true" loading="lazy">
   <p class="logo small" aria-hidden="true"><span>Cloudroot</span></p>
   <p class="end">You reached the bottom of the sky. The game goes much higher.</p>
-  <div class="go"><a class="btn big" href="#download">Download it free</a><a class="btn gold big" href="https://buymeacoffee.com/nearbycoder">Buy me a coffee</a></div>
+  <div class="go"><a class="btn big" href="play/">Play in browser</a><a class="btn blue big" href="#download">Download it free</a><a class="btn gold big" href="https://buymeacoffee.com/nearbycoder">Buy me a coffee</a></div>
   <p class="links"><a href="https://github.com/nearbycoder/cloudroot">GitHub</a><a href="https://github.com/nearbycoder/cloudroot/releases">Releases</a><a href="support/">Game support</a><a href="privacy/">Privacy policy</a></p>
   <p class="fine">Made with Unity, Blender and ElevenLabs. Fonts: Fredoka and Nunito (SIL Open Font License). Inspired by the loop of games like Forager, and not connected to the makers of any of them.</p>
 </footer>

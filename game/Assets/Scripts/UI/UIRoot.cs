@@ -11,6 +11,7 @@ namespace Cloudroot
     public partial class UIRoot : MonoBehaviour
     {
         UIDocument doc;
+        PanelSettings ps;
         public VisualElement root;
         VisualElement hud, modalLayer, worldLayer, titleLayer, touchLayer, bannerBox, toastBox, feedBox, damageOverlay;
         VisualElement heartsRow, energyFill, xpFill, objectiveCard, menuRow;
@@ -71,12 +72,21 @@ namespace Cloudroot
         }
 
         // ---------------- setup ----------------
-        public void Init()
+        public static UIRoot Create(Transform parent, bool touch)
         {
-            touchMode = Application.isMobilePlatform || Args.Has("-touch");
-            var ps = ScriptableObject.CreateInstance<PanelSettings>();
+            var go = new GameObject("UI");
+            go.transform.SetParent(parent, false);
+            var ui = go.AddComponent<UIRoot>();
+            ui.Init(touch);
+            return ui;
+        }
+
+        void Init(bool touch)
+        {
+            touchMode = wantTouch = touch;
+            ps = ScriptableObject.CreateInstance<PanelSettings>();
             ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = touchMode ? new Vector2Int(1600, 900) : new Vector2Int(1920, 1080);
+            FitWindow();
             ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             ps.match = 1f;
             ps.sortingOrder = 10;
@@ -107,6 +117,41 @@ namespace Cloudroot
             if (touchMode) BuildTouch();
             BuildWorldLayer();
             BuildTitle();
+        }
+
+        // A phone's browser keeps its bars on screen, which leaves the page about 300 points high: make the buttons bigger there.
+        bool Short => Web.Active && touchMode && Screen.width > Screen.height * 1.7f;
+
+        // The UI scales with the window's height. In a window narrower than 4:3 it shrinks to keep the panels on screen.
+        void FitWindow()
+        {
+            var size = Short ? new Vector2Int(1600, 720) : touchMode ? new Vector2Int(1600, 900) : new Vector2Int(1920, 1080);
+            size.y = Mathf.Max(size.y, Mathf.CeilToInt(1200f * Screen.height / Mathf.Max(1, Screen.width)));
+            if (ps.referenceResolution != size) ps.referenceResolution = size;
+        }
+
+        // A browser can't say whether someone will play with a mouse or a finger, and some laptops have both.
+        // So on the web the layout follows whichever was used last.
+        bool wantTouch;
+        int inputFrame;
+        void FollowInput()
+        {
+            var mouse = Mouse.current;
+            bool touching = Touchscreen.current?.primaryTouch.press.isPressed == true;
+            bool clicking = mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed);
+            if (touching) wantTouch = true;
+            else if (clicking || Keyboard.current?.anyKey.wasPressedThisFrame == true) wantTouch = false;
+            if (touching || clicking) inputFrame = Time.frameCount;
+            // let the tap that caused this finish first, and don't take a menu away
+            if (wantTouch == touchMode || Time.frameCount < inputFrame + 5 || PanelOpen || IsPlacing || confirmingNewGame) return;
+            DeviceInput.TouchMove = Vector2.zero;
+            DeviceInput.TouchAction = false;
+            var next = Create(transform.parent, wantTouch);
+            next.connectedPad = connectedPad;
+            Game.I.ui = next;
+            next.ShowTitle(Game.I.state == GameState.Title);
+            root.style.display = DisplayStyle.None;
+            Destroy(gameObject);
         }
 
         void BuildHud()
@@ -196,11 +241,13 @@ namespace Cloudroot
         void Update()
         {
             var g = Game.I;
-            if (g == null || root == null) return;
+            if (g == null || root == null || g.ui != this) return;
+            FitWindow();
             HandleHotkeys();
             UpdatePlacement();
             UpdatePadHints();
             UpdateWorldLabels();
+            if (Web.Active) FollowInput();
             if (g.state == GameState.Title) return;
             var p = g.player;
             // hearts

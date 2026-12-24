@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace Cloudroot
 {
@@ -89,7 +90,17 @@ namespace Cloudroot
             var clip = Art.Clip(name);
             I.StopAllCoroutines();
             I.fading = false;
-            I.StartCoroutine(I.Crossfade(clip, fade));
+            I.StartCoroutine(clip == null && Web.Active ? I.Fetch(name, fade) : I.Crossfade(clip, fade));
+        }
+
+        /// <summary>The web build leaves the music out, so the game can start sooner. It joins in once it has arrived.</summary>
+        System.Collections.IEnumerator Fetch(string name, float fade)
+        {
+            using var get = UnityWebRequestMultimedia.GetAudioClip(Application.streamingAssetsPath + "/" + name + ".mp3", AudioType.MPEG);
+            yield return get.SendWebRequest();
+            if (get.result != UnityWebRequest.Result.Success) { currentMusic = null; yield break; }
+            var clip = Art.AddClip(name, DownloadHandlerAudioClip.GetContent(get));
+            yield return Crossfade(clip, fade);
         }
         bool fading;
 

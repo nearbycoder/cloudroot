@@ -1,6 +1,7 @@
 # Publishes site/ to GitHub Pages: https://nearbycoder.github.io/cloudroot/
 # The download buttons point at releases/latest/download/<file>, and the page reads the version number
 # from the GitHub API, so a new release needs no change here.
+# The browser version comes from the pre-release tagged "web" (see tools/web.sh) and goes to /play/.
 name: Publish the website
 on:
   push:
@@ -17,6 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # If this fails, so does the deploy, and the website that is already up keeps its game.
+      - name: Add the browser version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download web -p Cloudroot-Web.zip
+          unzip -q Cloudroot-Web.zip -d site/play
+          test -f site/play/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

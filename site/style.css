@@ -448,6 +448,11 @@ html:not(.js) .atlas { grid-template-columns: 1fr; }
 .oss { text-align: center; color: var(--ink-soft); margin: 0; }
 
 /* ------------------------------------------------------------------ downloads */
+.now { display: flex; align-items: center; gap: 12px 26px; max-width: 860px; margin: 0 auto 44px; padding: 18px 30px 18px 22px; background: var(--paper); border-radius: 12px; box-shadow: 0 0 0 4px var(--green), 0 9px 0 var(--green-dk), 0 20px 34px rgba(58, 53, 96, .3); }
+.now img { width: 104px; height: 104px; margin-top: -34px; flex: none; }
+.now h3 { font-size: 1.6rem; margin-bottom: 2px; }
+.now p { margin: 0; line-height: 1.4; color: var(--ink-soft); }
+.now .btn { flex: none; }
 .get { list-style: none; padding: 0; margin: 0 0 30px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .get li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--paper); border-radius: 12px; padding: 22px 16px 18px; box-shadow: 0 5px 0 var(--edge), 0 14px 26px rgba(58, 53, 96, .24); transition: transform .3s; }
 .get svg { width: 54px; height: 54px; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; margin-bottom: 8px; }
@@ -586,6 +591,7 @@ kbd { display: inline-block; min-width: 1.8em; text-align: center; padding: .3em
   .folk img, .folk li:nth-child(3) img { grid-row: span 2; height: 64px; margin: 0 auto; }
   .folk .glow::before { left: 37px; top: 50%; translate: -50% -50%; width: 200px; height: 200px; }
   .get .mine { transform: none; order: -1; }
+  .now { flex-direction: column; text-align: center; padding: 20px; }
   .beacon-glow { height: 170px; top: -112px; }
   .foot { padding-top: 84px; }
   .get li { padding-top: 26px; }

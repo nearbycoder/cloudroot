@@ -192,14 +192,14 @@ namespace Cloudroot
 
         void BuildTouch()
         {
-            joyBase = E("joy-base", touchLayer, true);
+            joyBase = E("joy-base", touchLayer);   // only drawn: the zone behind it takes the touch
             joyBase.style.left = 70; joyBase.style.bottom = 70;
             joyKnob = E("joy-knob", joyBase);
             // a bigger invisible capture zone on the left third of the screen
             var zone = E(null, touchLayer, true);
             zone.style.position = Position.Absolute; zone.style.left = 0; zone.style.bottom = 0; zone.style.width = new Length(40, LengthUnit.Percent); zone.style.height = new Length(60, LengthUnit.Percent);
             zone.SendToBack();
-            zone.RegisterCallback<PointerDownEvent>(e => { joyPointer = e.pointerId; zone.CapturePointer(e.pointerId); MoveJoyBase(e.localPosition, zone); UpdateJoy(e.position); });
+            zone.RegisterCallback<PointerDownEvent>(e => { joyPointer = e.pointerId; zone.CapturePointer(e.pointerId); MoveJoyBase(e.localPosition, zone); joyCenter = e.position; UpdateJoy(e.position); });
             zone.RegisterCallback<PointerMoveEvent>(e => { if (e.pointerId == joyPointer) UpdateJoy(e.position); });
             zone.RegisterCallback<PointerUpEvent>(e => { if (e.pointerId == joyPointer) { joyPointer = -1; zone.ReleasePointer(e.pointerId); DeviceInput.TouchMove = Vector2.zero; joyKnob.style.left = 55; joyKnob.style.top = 55; } });
 
@@ -235,13 +235,11 @@ namespace Cloudroot
             // re-center the joystick under the finger for comfort
             joyBase.style.left = local.x - 100;
             joyBase.style.bottom = zone.resolvedStyle.height - local.y - 100;
-            joyCenter = Vector2.zero;
         }
 
         void UpdateJoy(Vector2 panelPos)
         {
-            var c = joyBase.worldBound.center;
-            Vector2 d = panelPos - c;
+            Vector2 d = panelPos - joyCenter;
             float max = 80f;
             Vector2 cl = Vector2.ClampMagnitude(d, max);
             joyKnob.style.left = 55 + cl.x; joyKnob.style.top = 55 + cl.y;

@@ -4,7 +4,7 @@
 
 <p align="center"><i>A cozy gather–craft–expand game about raising a sky archipelago out of the clouds.</i></p>
 
-<p align="center"><b><a href="https://nearbycoder.github.io/cloudroot/">Website</a> · <a href="https://github.com/nearbycoder/cloudroot/releases/latest">Download</a></b></p>
+<p align="center"><b><a href="https://nearbycoder.github.io/cloudroot/play/">Play in your browser</a> · <a href="https://nearbycoder.github.io/cloudroot/">Website</a> · <a href="https://github.com/nearbycoder/cloudroot/releases/latest">Download</a></b></p>
 
 You are **Sprig**, a tiny sprout-spirit who wakes on the last floating island above an endless sea of
 clouds. Chop trees, crack rocks and crystals, fire up a Kiln, press **Glims** at the Mint, and spend
@@ -34,6 +34,11 @@ level up → unlock). The world, characters, art, audio and code are all its own
     <td width="50%"><img src="docs/screens/late-night.jpg" alt="The same home island at night lit by lanterns and glowing crystals"><br><sub>The same island at night, lit by lanterns and glowing crystals.</sub></td>
   </tr>
 </table>
+
+## Play in your browser
+
+The whole game runs at **[nearbycoder.github.io/cloudroot/play](https://nearbycoder.github.io/cloudroot/play/)** in
+current versions of Chrome, Edge, Firefox and Safari, on computers, phones and tablets. The save stays in that browser.
 
 ## Download
 
@@ -94,6 +99,9 @@ tools/unity.sh Cloudroot.EditorTools.BuildScript.BuildMac
 
 # or: build all four platforms and package the release zips + APK into Builds/release/
 tools/release.sh 1.1.0              # add --publish to also create the GitHub release v1.1.0
+
+# Build the browser version. --publish also puts it on the website
+tools/web.sh
 ```
 
 Or open `game/` in the Unity Hub and press Play in `Assets/Scenes/Main.unity`.
@@ -128,7 +136,7 @@ game/                 Unity project
   Assets/Art/Shaders  2D sprite, ground/cliff, sky-sea and particle shaders
   Assets/Resources/   sprites (generated), audio (generated), fonts
 blender/sprites/      procedural 2D sprite library (Python, Blender)
-tools/                unity.sh · bot.sh · gen_audio.py · release.sh · site_assets.sh
+tools/                unity.sh · bot.sh · gen_audio.py · release.sh · web.sh · site_assets.sh
 site/                 the website (GitHub Pages, published by .github/workflows/site.yml)
 docs/                 DESIGN.md · ITERATIONS.md · art/
 ```

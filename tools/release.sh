@@ -19,6 +19,7 @@
 # 3. Prints each artifact's size and sha256.
 # 4. With --publish: creates GitHub release v<version> (title "Cloudroot v<version>") on the repo
 #    behind the git remote, tagged at the current HEAD commit, with docs/release-notes.md as notes.
+#    Then updates the browser version on the website (tools/web.sh --publish).
 #
 # macOS only (uses ditto). Needs the Unity editor that tools/unity.sh points at, plus gh for --publish.
 set -euo pipefail
@@ -134,6 +135,7 @@ if [ "$PUBLISH" = 1 ]; then
   echo "==> Publishing $TAG to $REPO"
   gh release create "$TAG" "${ARTIFACTS[@]}" "$SUMS" \
     --repo "$REPO" --target "$COMMIT" --title "Cloudroot $TAG" --notes-file "$NOTES"
+  "$ROOT/tools/web.sh" --publish
 else
   echo "(not published; re-run with --publish to create GitHub release $TAG)"
 fi

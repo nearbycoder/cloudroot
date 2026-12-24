@@ -78,7 +78,7 @@ namespace Cloudroot
             {
                 Vector2 sp = mouse.position.ReadValue();
                 bool overUi = Game.I.ui != null && Game.I.ui.IsPointerOverUI(sp);
-                if (!overUi && !Application.isMobilePlatform)
+                if (!overUi && !(Web.Active ? ui.touchMode : Application.isMobilePlatform))
                 {
                     f.hasAim = true;
                     f.aim = Game.I.cam.ScreenToGround(sp);

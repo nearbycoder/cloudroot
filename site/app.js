@@ -252,7 +252,7 @@
     if (card) card.classList.add('mine');
     const get = $('#get');
     if (get && label[os]) get.textContent = `Download for ${label[os]}`;
-    if (get && os === 'ios') get.textContent = 'Coming soon to iPhone';
+    if (get && os === 'ios') get.textContent = 'iPhone app coming soon';
   }
   const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
   fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })

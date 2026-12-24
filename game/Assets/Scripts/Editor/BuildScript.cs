@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
@@ -28,7 +29,7 @@ namespace Cloudroot.EditorTools
             var report = BuildPipeline.BuildPlayer(opts);
             var s = report.summary;
             Debug.Log($"[Build] {target} -> {path}: {s.result}, {s.totalSize / (1024 * 1024)} MB, {s.totalTime.TotalSeconds:F0}s, errors={s.totalErrors}");
-            if (s.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
+            if (s.result != BuildResult.Succeeded) throw new BuildFailedException($"{target} build failed");   // batch mode exits with 1
         }
 
         [MenuItem("Cloudroot/Build/macOS")]
@@ -51,7 +52,50 @@ namespace Cloudroot.EditorTools
             Build(BuildTarget.Android, BuildTargetGroup.Android, Path.Combine(Root, "android", "Cloudroot.apk"));
         }
 
+        /// <summary>The browser version, as a folder any plain file host can serve. tools/web.sh puts it on the website.</summary>
+        [MenuItem("Cloudroot/Build/Web")]
+        public static void BuildWeb()
+        {
+            PlayerSettings.WebGL.template = "PROJECT:Cloudroot";
+            // GitHub Pages gzips these files itself, so the browser unpacks and compiles them as they arrive.
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.nameFilesAsHashes = true;     // a new version never mixes with files the browser kept
+            PlayerSettings.WebGL.dataCaching = false;          // the browser's own cache does this, and keeps the compiled code too
+            PlayerSettings.WebGL.threadsSupport = false;
+            PlayerSettings.WebGL.wasm2023 = true;              // smaller and faster; Safari 16.4, Chrome 91, Firefox 89 and up
+            PlayerSettings.WebGL.initialMemorySize = 128;
+            PlayerSettings.WebGL.powerPreference = WebGLPowerPreference.HighPerformance;
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
+            EditorUserBuildSettings.SetPlatformSettings(BuildPipeline.GetBuildTargetName(BuildTarget.WebGL), "CodeOptimization", Dev ? "buildtimes" : "disksizelto");
+            string path = Path.Combine(Root, "web");
+            if (Directory.Exists(path)) Directory.Delete(path, true);   // hashed names would pile up
+            // The music is a third of the download and nobody needs it to start playing, so Sfx.Fetch gets it afterwards.
+            var all = AssetDatabase.LoadAssetAtPath<ArtLibrary>("Assets/Resources/ArtLibrary.asset").clips.ToArray();
+            var music = Array.FindAll(all, c => c.name.StartsWith("music_"));
+            SetClips(Array.FindAll(all, c => !c.name.StartsWith("music_")));
+            try { Build(BuildTarget.WebGL, BuildTargetGroup.WebGL, path); }
+            finally { SetClips(all); }
+            Directory.CreateDirectory(Path.Combine(path, "StreamingAssets"));
+            foreach (var m in music) File.Copy($"Assets/Audio/{m.name}.mp3", Path.Combine(path, "StreamingAssets", m.name + ".mp3"));
+            // the loading screen needs to know how much is coming (servers only say how big the gzipped files are)
+            string page = Path.Combine(path, "index.html"), html = File.ReadAllText(page);
+            foreach (var kind in new[] { "data", "wasm" })
+                html = html.Replace($"'{kind} bytes'", new FileInfo(Directory.GetFiles(Path.Combine(path, "Build"), "*." + kind)[0]).Length.ToString());
+            File.WriteAllText(page, html);
+        }
+
+        static void SetClips(ArtLibrary.ClipEntry[] clips)
+        {
+            var lib = AssetDatabase.LoadAssetAtPath<ArtLibrary>("Assets/Resources/ArtLibrary.asset");
+            lib.clips.Clear();
+            lib.clips.AddRange(clips);
+            EditorUtility.SetDirty(lib);
+            AssetDatabase.SaveAssets();
+        }
+
         [MenuItem("Cloudroot/Build/All")]
-        public static void BuildAll() { BuildMac(); BuildWindows(); BuildLinux(); BuildAndroid(); }
+        public static void BuildAll() { BuildMac(); BuildWindows(); BuildLinux(); BuildAndroid(); BuildWeb(); }
     }
 }
