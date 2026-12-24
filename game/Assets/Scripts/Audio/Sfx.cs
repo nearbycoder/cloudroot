@@ -100,6 +100,7 @@ namespace Cloudroot
             yield return get.SendWebRequest();
             if (get.result != UnityWebRequest.Result.Success) { currentMusic = null; yield break; }
             var clip = Art.AddClip(name, DownloadHandlerAudioClip.GetContent(get));
+            while (clip.loadState == AudioDataLoadState.Loading) yield return null;   // the browser is still decoding it
             yield return Crossfade(clip, fade);
         }
         bool fading;
